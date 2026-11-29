@@ -28,6 +28,22 @@ test_backslash_continuation_passes if {
 	count(denied(with_step("      - run: |\n          mise run test \\\n            --verbose"))) == 0
 }
 
+# The shell joins the comment to echo start as a trailing comment, so mise
+# run test is a second command.
+test_continuation_into_a_comment_ends_the_command if {
+	denied(with_step("      - run: |\n          echo start \\\n          # The tests read the fixtures.\n          mise run test")) == {two_lines}
+}
+
+# A comment line never continues, so it hides no command after it.
+test_comment_ending_in_a_backslash_does_not_continue if {
+	denied(with_step("      - run: |\n          echo start\n          # The tests read the fixtures. \\\n          mise run test")) == {two_lines}
+}
+
+# Two backslashes are one escaped backslash, which continues nothing.
+test_escaped_backslash_does_not_continue if {
+	denied(with_step("      - run: |\n          echo start \\\\\n          mise run test")) == {two_lines}
+}
+
 test_comment_and_blank_lines_pass if {
 	count(denied(with_step("      - run: |\n          # The tests read the fixtures.\n\n          mise run test\n"))) == 0
 }

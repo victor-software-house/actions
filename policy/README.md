@@ -63,6 +63,7 @@ A step runs mise when it uses `jdx/mise-action`, the organization's fork or `mis
 A step's `run` is one command, such as `mise run test`, with its settings in `env:`.
 The rule counts the command lines of each step in a job's `steps`.
 Comment lines and blank lines do not count, and a command continued with a trailing backslash counts once.
+As in the shell, a comment line never continues, and a continuation that reaches a comment line ends there.
 A script of more lines fails, and the message names its job and step.
 
 The rule is named for scripts, because `workflow_run` is a GitHub Actions trigger.
