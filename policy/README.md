@@ -13,6 +13,7 @@ A repository picks the rules it runs.
 | `workflow_permissions` | The top-level token is read-only |
 | `workflow_pins` | Every `uses:` names a full commit SHA and a version comment |
 | `workflow_mise_env` | Every step that runs mise loads the `ci` profile |
+| `workflow_scripts` | Every step runs one command, and its logic lives in a mise task or the tool |
 
 ### workflow_drafts
 
@@ -57,6 +58,45 @@ A step runs mise when it uses `jdx/mise-action`, the organization's fork or `mis
 - A run script may not override it: no inline `MISE_ENV=` or `$GITHUB_ENV` assignment, no `mise -E` or `--env`, no unset.
 - `secrets.yml`, the credential scan, may set `dev,hooks`.
 
+### workflow_scripts
+
+A step's `run` is one command, such as `mise run test`, with its settings in `env:`.
+The rule counts the command lines of each step in a job's `steps`.
+Comment lines and blank lines do not count, and a command continued with a trailing backslash counts once.
+A script of more lines fails, and the message names its job and step.
+
+The rule is named for scripts, because `workflow_run` is a GitHub Actions trigger.
+It reads workflow jobs only; a composite action's steps are not checked.
+
+#### Moving a script into a mise task
+
+The script moves into the repository's `mise.toml`, and the step runs the task:
+
+```toml
+[tasks.smoke]
+description = "The built binary starts and prints its version"
+run = "./target/release/tool --version"
+```
+
+```yaml
+- run: mise run smoke
+  env:
+    TOOL_LOG: debug
+```
+
+- A task of one command goes inline in `mise.toml`.
+  A longer script becomes a file task, such as `mise-tasks/smoke.sh`, which mise runs as `smoke`.
+- A plain sequence of commands is a `run` list in one task, and anything more structured is tasks joined by `depends`.
+- Values the script read from expressions, such as `${{ inputs.target }}`, reach the task through the step's `env:`.
+
+A reusable workflow runs in the caller's checkout, so its own repository's mise tasks are not there:
+
+- Logic the tool can own moves into the tool, and is tested there.
+- A check or a value that every job needs runs once in the first job, and later jobs read it from that job's outputs in `env:`.
+- A setting that must act before mise loads the caller's config is computed once in the first job and passed on the same way.
+
+A step that cannot be one command yet takes a step exception that names its job, its step and a reason.
+
 ## Usage
 
 A repository needs no copy.
@@ -98,7 +138,8 @@ Every value a rule compares against is a parameter in `policy/defaults.yaml`, un
 - the hosted and other accepted runner labels, and the Ubuntu labels refused by name;
 - the allowed top-level permission levels;
 - the pin pattern;
-- the accepted mise profiles, and the workflows exempt from them.
+- the accepted mise profiles, and the workflows exempt from them;
+- the most command lines a step's `run` may contain.
 
 A repository replaces one under `workflow_policy.<rule>.<name>` in `.github/workflow-policy/config.yaml`.
 The value replaces the default whole, so a list is restated in full.
