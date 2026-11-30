@@ -1,11 +1,11 @@
 # The tasks that keep a repository on its Copier template. Include this file
 # by commit, after mise-tasks:
 #
-#   [task_config]
-#   includes = [
-#     "mise-tasks",
-#     "git::https://github.com/victor-software-house/actions.git//tasks/template.toml?ref=<commit>",
-#   ]
+#     [task_config]
+#     includes = [
+#       "mise-tasks",
+#       "git::https://github.com/victor-software-house/actions.git//tasks/template.toml?ref=<commit>",
+#     ]
 #
 # Each task declares its tools, so the including repository pins none of them;
 # `mise lock` records them in its lock. Copier runs through uvx, at the
@@ -151,9 +151,10 @@ shell = "bash -c"
 # between its copy and the template's, which git diff --check reports.
 # The update takes the answers the repository records, and the template's
 # default for every other question. A piece whose answers have no valid
-# default, such as go_xcframework's xcframework_module, needs --data
-# key=value, and so does any answer that must differ from the default, such as
-# repository in a worktree, which defaults to the worktree's folder name.
+# default needs --data key=value, such as go_xcframework's
+# xcframework_module. So does any answer that must differ from the default,
+# such as repository in a worktree, which defaults to the worktree's folder
+# name.
 run = '''
 set -euo pipefail
 answers=.copier-answers.yml

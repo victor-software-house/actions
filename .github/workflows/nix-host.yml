@@ -1,23 +1,23 @@
 # The reusable NixOS host build. A host repository's ci.yml calls it on
 # pull_request and merge_group, by commit:
 #
-#   jobs:
-#     host:
-#       if: ${{ !github.event.pull_request.draft }}
-#       uses: victor-software-house/actions/.github/workflows/nix-host.yml@<commit> # main, <date>
-#       permissions:
-#         contents: read
-#       with:
-#         attribute: .#nixosConfigurations.<host>.config.system.build.toplevel
-#         upload: ${{ github.event_name == 'merge_group' }}
-#         cache-store: <the cache's s3:// store URL>
-#         substituter: <the cache's read URL>
-#         trusted-public-key: <the cache's public key>
-#         environment: ${{ github.event_name == 'merge_group' && 'nix-cache' || '' }}
-#       secrets:
-#         NIX_CACHE_ACCESS_KEY_ID: ${{ secrets.NIX_CACHE_ACCESS_KEY_ID }}
-#         NIX_CACHE_SECRET_ACCESS_KEY: ${{ secrets.NIX_CACHE_SECRET_ACCESS_KEY }}
-#         NIX_CACHE_SIGNING_KEY: ${{ secrets.NIX_CACHE_SIGNING_KEY }}
+#     jobs:
+#       host:
+#         if: ${{ !github.event.pull_request.draft }}
+#         uses: victor-software-house/actions/.github/workflows/nix-host.yml@<commit> # main, <date>
+#         permissions:
+#           contents: read
+#         with:
+#           attribute: .#nixosConfigurations.<host>.config.system.build.toplevel
+#           upload: ${{ github.event_name == 'merge_group' }}
+#           cache-store: <the cache's s3:// store URL>
+#           substituter: <the cache's read URL>
+#           trusted-public-key: <the cache's public key>
+#           environment: ${{ github.event_name == 'merge_group' && 'nix-cache' || '' }}
+#         secrets:
+#           NIX_CACHE_ACCESS_KEY_ID: ${{ secrets.NIX_CACHE_ACCESS_KEY_ID }}
+#           NIX_CACHE_SECRET_ACCESS_KEY: ${{ secrets.NIX_CACHE_SECRET_ACCESS_KEY }}
+#           NIX_CACHE_SIGNING_KEY: ${{ secrets.NIX_CACHE_SIGNING_KEY }}
 #
 # The job builds one system on a native runner. Only a run with `upload` set
 # writes to the cache: it signs the paths of the system's closure that

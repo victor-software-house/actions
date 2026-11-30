@@ -41,7 +41,7 @@ on:
 # release mirror. `id-token: write` and `packages: read` are caller
 # contracts: the mise action exchanges the job's OIDC token for a session
 # token, bun install reads GitHub Packages, and GitHub refuses to start a
-# called workflow whose job asks for a permission its caller withholds.
+# called workflow whose job requests a permission its caller withholds.
 permissions:
   contents: read
 
@@ -138,8 +138,8 @@ jobs:
         with:
           persist-credentials: false
       # The tools cache is keyed on the mise lock files, which pin every tool a
-      # locked install takes, and not on mise-action's default hash of every
-      # config file: a template update edits mise.toml, and that default would
+      # locked install takes. mise-action's default key hashes every config
+      # file instead. A template update edits mise.toml, so that key would
       # drop the cache for every pull request until the next default-branch
       # run saved one. A caller with no lock file keeps the default key.
       - name: Install locked tools
@@ -224,7 +224,7 @@ jobs:
   # required check `verify / Verify` while the jobs behind it change.
   #
   # `actions: read` is a caller contract: GitHub refuses to start a called
-  # workflow whose job asks for a permission its caller withholds.
+  # workflow whose job requests a permission its caller withholds.
   verify:
     name: Verify
     needs: [changes, build]

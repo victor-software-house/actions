@@ -1,32 +1,32 @@
 # The reusable Renovate run. It updates the active repositories of one
 # visibility: one job lists them, then each gets its own job. A caller runs
-# it on a schedule and by hand, and holds only the job that calls this one:
+# it on a schedule and by hand, and has only the job that calls this one:
 #
-#   on:
-#     schedule:
-#       - cron: "0 9 * * 1"
-#     workflow_dispatch:
-#       inputs:
-#         dry-run:
-#           type: boolean
-#           default: true
-#   concurrency:
-#     group: renovate-${{ github.ref_name }}
-#     cancel-in-progress: false
-#   jobs:
-#     renovate:
-#       uses: victor-software-house/actions/.github/workflows/renovate.yml@<commit> # main, <date>
-#       permissions:
-#         contents: read
-#         id-token: write
-#       with:
-#         mise-version: <mise version>
-#         visibility: public
-#         dry-run: ${{ inputs.dry-run || false }}
-#       secrets:
-#         RENOVATE_APP_PRIVATE_KEY: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
-#         RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
-#         RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
+#     on:
+#       schedule:
+#         - cron: "0 9 * * 1"
+#       workflow_dispatch:
+#         inputs:
+#           dry-run:
+#             type: boolean
+#             default: true
+#     concurrency:
+#       group: renovate-${{ github.ref_name }}
+#       cancel-in-progress: false
+#     jobs:
+#       renovate:
+#         uses: victor-software-house/actions/.github/workflows/renovate.yml@<commit> # main, <date>
+#         permissions:
+#           contents: read
+#           id-token: write
+#         with:
+#           mise-version: <mise version>
+#           visibility: public
+#           dry-run: ${{ inputs.dry-run || false }}
+#         secrets:
+#           RENOVATE_APP_PRIVATE_KEY: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+#           RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
+#           RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
 #
 # docs/renovate.md describes the scope, the tokens and the caches.
 name: Renovate
@@ -201,7 +201,7 @@ jobs:
           permission-pull-requests: ${{ inputs.dry-run && 'read' || 'write' }}
           permission-statuses: ${{ inputs.dry-run && 'read' || 'write' }}
           permission-vulnerability-alerts: read
-          # The workflows permission has no read level, so a dry run asks for none.
+          # The workflows permission has no read level, so a dry run requests none.
           permission-workflows: ${{ !inputs.dry-run && 'write' || '' }}
 
       # Renovate looks up GitHub sources with this read-only token, such as

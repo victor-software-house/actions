@@ -4,17 +4,17 @@
 #   [settings]
 #   experimental = true  # mise loads git:: task includes only with this on
 #
-#   [task_config]
-#   includes = [
-#     "mise-tasks",
-#     "git::https://github.com/victor-software-house/actions.git//tasks/rust.toml?ref=<commit>",
-#   ]
+#     [task_config]
+#     includes = [
+#       "mise-tasks",
+#       "git::https://github.com/victor-software-house/actions.git//tasks/rust.toml?ref=<commit>",
+#     ]
 #
 # The catalog names no toolchain version. The including repository sets them
 # in its mise.toml [env]: RUSTFMT_TOOLCHAIN ("+nightly-YYYY-MM-DD") when format
 # runs on a nightly for rustfmt's unstable options, and RUST_NIGHTLY, the
 # nightly doc builds on as docs.rs does. Its mise.toml pins the tools these
-# tasks call, and defines verify from the tasks it wants, beside its own
+# tasks call, and defines verify from the tasks it needs, beside its own
 # check:features and check:repo.
 # Every task that resolves dependencies passes --locked, so a Cargo.lock that
 # no longer matches Cargo.toml fails verify here, as it fails a release build
@@ -48,7 +48,7 @@ description = "Unit and integration tests"
 # --no-fail-fast runs every test binary after one fails, so one run reports
 # every failing binary instead of only the first.
 run = "cargo test --locked --workspace --all-features --tests --no-fail-fast"
-# Stops a hung test run instead of holding the gate. The limit also counts
+# Stops a hung test run before it blocks the gate. The limit also counts
 # compile time and waits on the target/ lock, so it sits far above a cold build.
 timeout = "30m"
 
@@ -57,10 +57,10 @@ description = "Doc-tests"
 # --no-fail-fast, as in test: every crate's doc-tests run after one fails.
 run = "cargo test --locked --workspace --doc --all-features --no-fail-fast"
 # Its own target directory, as doc has. verify runs test and test:doc at the
-# same time, and cargo holds the build directory lock only while it compiles,
-# not while doc-tests run: with one shared target/debug, test took the lock
-# when test:doc finished compiling and rewrote libraries its doc-tests were
-# still loading, which ended in a rustdoc internal compiler error ("no
+# same time, and cargo keeps the build directory lock only while it compiles.
+# The doc-tests run without it. With one shared target/debug, test took the
+# lock when test:doc finished compiling and rewrote libraries its doc-tests
+# were still loading. That ended in a rustdoc internal compiler error ("no
 # resolution for an import").
 env = { CARGO_TARGET_DIR = "target/doctest" }
 timeout = "30m"
@@ -85,14 +85,14 @@ run = [
 
 # The resolver skips a version newer than the publish-age cooldown
 # (CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE, which the including repository sets)
-# unless Cargo.lock already holds it. Cargo has no exemption per crate, only
+# unless Cargo.lock already has it. Cargo has no exemption per crate, only
 # per registry. Crates our own accounts publish are trusted, so this task
 # updates exactly those past the cooldown, with
 # CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow. CARGO_TRUSTED_OWNERS is a
 # space-separated list of crates.io user logins. The allow setting covers the
 # whole resolve, so the task fails and restores Cargo.lock when the update
 # adds or changes any crate that is not an owned one from crates.io. Run it by
-# hand: it reads crates.io and writes Cargo.lock, so no verify list holds it.
+# hand: it reads crates.io and writes Cargo.lock, so no verify list has it.
 ["update:own"]
 description = "Update the crates our crates.io owners publish, past the publish-age cooldown (network)"
 shell = "bash -o pipefail -c"
@@ -222,14 +222,14 @@ fi
 mise run ver check versions
 '''
 
-# Runs verctl's `registry` check, which needs verctl 0.8.6-rc.4 or later: each
-# crate's state on crates.io, and the release freeze, which fails a pull
-# request or a merge group while the default branch holds a version whose
-# release is incomplete. On those events it needs GITHUB_TOKEN with
+# Runs verctl's `registry` check, which needs verctl 0.8.6-rc.4 or later. It
+# checks each crate's state on crates.io, and the release freeze. The freeze
+# fails a pull request or a merge group while the default branch has a
+# version whose release is incomplete. On those events it needs GITHUB_TOKEN with
 # `actions: read` and `pull-requests: read`; on any other event the freeze is
 # a notice. A repository without a release config has nothing to check. It
 # waits up to VERCTL_RELEASE_WAIT for a running release, so no verify list
-# holds it: the shared Rust CI runs it in its own job on the light runner.
+# has it: the shared Rust CI runs it in its own job on the light runner.
 ["check:registry"]
 description = "Registry state and the release freeze (network)"
 run = '''
@@ -273,16 +273,19 @@ description = "rustdoc on a nightly with --cfg docsrs and every feature, warning
 run = 'cargo +${RUST_NIGHTLY} doc --no-deps --all-features --locked'
 env = { RUSTDOCFLAGS = "--cfg docsrs -D warnings", CARGO_TARGET_DIR = "target/rustdoc" }
 
-# What doc cannot see, for a published crate: the docs.rs metadata of each
-# library cargo would publish, which cargo metadata nests as
-# .metadata.docs.rs, where all-features = true or an explicit features list
-# chooses what docs.rs builds; the doc_cfg attribute of each such library
-# with a feature besides default, which only lists others, as the exact line
-# the standard prescribes; and any silencing of
-# clippy::missing_{errors,panics}_doc. Naming either lint, or the pedantic
-# group that holds them as a lint path, fails at any level, since a crate names them only
-# to change their level; a TOML key fails for either lint at any level and for
-# pedantic at allow. The search covers tracked Rust, TOML, and shell files
+# What doc cannot see, for a published crate:
+# - The docs.rs metadata of each library cargo would publish, which cargo
+#   metadata nests as .metadata.docs.rs. There all-features = true or an
+#   explicit features list chooses what docs.rs builds.
+# - The doc_cfg attribute of each such library with a feature besides
+#   default, which only lists others, as the exact line the standard
+#   prescribes.
+# - Any silencing of clippy::missing_{errors,panics}_doc. A lint path that
+#   names either lint, or the pedantic group that contains them, fails at any
+#   level, since a crate names them only to change their level. A TOML key
+#   fails for either lint at any level, and for pedantic at allow.
+#
+# The search covers tracked Rust, TOML, and shell files
 # and every file in a mise file-task directory. The patterns spell every
 # literal through a bracket or a class, so this catalog never matches itself.
 # git grep exits 1 on no match; any other failure fails the task instead of
