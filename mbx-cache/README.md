@@ -41,4 +41,4 @@ Every later step of the job can read them; they reach only the repository's own 
 | `key` | empty | The key in the user name of the job's mirror login |
 | `ttl-minutes` | required | How long the credentials last, from 10 to 360 |
 | `generation` | `v1` | The cache generation; a new one starts an empty namespace |
-| `version` | `1.30.0` | The mbx release mr-boxington-action installs |
+| `version` | `1.31.0` | The mbx release mr-boxington-action installs |

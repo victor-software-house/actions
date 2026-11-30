@@ -27,7 +27,7 @@ inputs:
     default: v1
   version:
     description: The mbx release mr-boxington-action installs
-    default: "1.30.0"
+    default: "1.31.0"
 
 runs:
   using: composite
