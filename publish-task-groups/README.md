@@ -14,7 +14,7 @@ steps:
       persist-credentials: false
   - uses: victor-software-house/actions/mise@<commit> # main, <date>
     with:
-      version: 2026.11.6
+      version: 2026.11.15
   - id: publish
     uses: victor-software-house/actions/publish-task-groups@<commit> # main, <date>
 ```

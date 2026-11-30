@@ -30,7 +30,7 @@ jobs:
       contents: read
       id-token: write
     with:
-      mise-version: 2026.11.10
+      mise-version: 2026.11.15
       visibility: public
       dry-run: ${{ inputs.dry-run || false }}
     secrets:
