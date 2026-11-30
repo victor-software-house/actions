@@ -32,7 +32,7 @@ The build job also reads the organization's packages, so the caller grants `pack
 | Input | Default | Use |
 |:--|:--|:--|
 | `mise-version` | none | The mise release the job installs |
-| `working-directory` | `.` | The directory that holds `mise.toml` and `bun.lock` |
+| `working-directory` | `.` | The directory that contains `mise.toml` and `bun.lock` |
 | `timeout-minutes` | `8` | The limit of the Verify step |
 | `build-runner` | `["ubuntu-26.04"]` | The build job's final labels, as a JSON array |
 | `light-runner` | `ubuntu-26.04` | The label of the `Changes` and `Verify` jobs, and of a documentation-only build |

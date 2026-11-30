@@ -1,10 +1,10 @@
 #!/bin/sh
 # Writes the text of the repository's workflows, as YAML data for conftest
 # --data, to stdout; run it from the repository root. workflow_texts.<file
-# name> holds each .yml or .yaml file under .github/workflows whole. The pins
+# name> contains each .yml or .yaml file under .github/workflows whole. The pins
 # rule reads comments from it, because conftest parses each workflow as YAML,
 # which drops them. Each file goes into a block scalar with an explicit
-# indentation, so no line, whatever it holds, ends it early.
+# indentation, so no line, whatever it contains, ends it early.
 set -eu
 if [ "$#" -eq 0 ]; then
   # The header comes once, here: xargs may split the files over several runs

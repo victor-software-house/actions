@@ -37,7 +37,7 @@ on:
 # release mirror. `id-token: write` and `packages: write` are caller
 # contracts: the mise action exchanges the job's OIDC token for a session
 # token, Publish writes the packages, and GitHub refuses to start a called
-# workflow whose job asks for a permission its caller withholds.
+# workflow whose job requests a permission its caller withholds.
 permissions:
   contents: read
 

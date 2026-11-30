@@ -39,5 +39,5 @@ jobs:
 | Input | Default | Effect |
 |:--|:--|:--|
 | `mise-version` | required | The mise release to install |
-| `working-directory` | `.` | The directory that holds the caller's `mise.toml` |
+| `working-directory` | `.` | The directory that contains the caller's `mise.toml` |
 | `runner` | `ubuntu-26.04` | The final runner label for the scan |

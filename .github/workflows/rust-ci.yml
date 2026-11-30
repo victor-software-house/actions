@@ -72,7 +72,7 @@ on:
 # RELEASE_MIRROR_CI_KEY, and the jobs that install tools download through
 # the release mirror. `id-token: write` is a caller contract: the mise action
 # exchanges the job's OIDC token for a session token, and GitHub refuses to
-# start a called workflow whose job asks for a permission its caller withholds.
+# start a called workflow whose job requests a permission its caller withholds.
 permissions:
   contents: read
 
@@ -85,7 +85,7 @@ env:
   # The CI profile; local work loads dev from .miserc.toml, which CI never does.
   MISE_ENV: ci
   # mbx's automatic GC runs when each session ends. On Namespace the first
-  # session to finish evicted about 10 of the 13 GiB just restored, so later
+  # session to finish evicted about 10 of the 13 GiB it restored, so later
   # tasks of the same run missed. Collection runs once, after the build: the
   # GitHub cache is saved after Verify, and a cache volume is trimmed by its
   # own step at the end of the job.
@@ -243,10 +243,10 @@ jobs:
       # runner keeps its installs on the volume; a job with no volume, the
       # static checks, sets TOOLCHAIN_CACHE to use it on every runner.
       # The cache is keyed on the mise lock files, which pin every tool a
-      # locked install takes, and not on mise-action's default hash of every
-      # config file: a template update edits mise.toml, and that default
-      # dropped the cache for every pull request and merge group until the
-      # next default-branch run saved one. A caller with no lock file keeps
+      # locked install takes. mise-action's default key hashes every config
+      # file instead. A template update edits mise.toml, so that key dropped
+      # the cache for every pull request and merge group until the next
+      # default-branch run saved one. A caller with no lock file keeps
       # the default key. A job that keeps the toolchains in the cache (the
       # static checks) adds "-rustup" to it, so it never restores an entry
       # saved without them.
@@ -256,10 +256,10 @@ jobs:
       # five-minute attempt to its limit and failed a merge group. So the
       # first attempt stops at 3 minutes, and a second one installs again.
       # GitHub's step timeout stops the action but not the `mise install` it
-      # started, which keeps its install lock and keeps writing the
+      # started. That install keeps its install lock and keeps writing the
       # toolchain: on 2026-10-27 a retry waited its whole 5 minutes on the
       # lock "held by pid 1454", the first attempt's mise. So before the
-      # retry, the first attempt's mise and rustup are stopped, then every
+      # retry, the first attempt's mise and rustup are stopped. Then every
       # toolchain whose rustc does not run is removed with its update hash
       # and mise's record of it, and the retry installs it from scratch;
       # rustup's downloads stay.
@@ -418,7 +418,7 @@ jobs:
       # filterset in TEST_FILTERSET, which a repository's test task passes to
       # `cargo nextest run -E`; the catalog's cargo test ignores it and runs
       # everything. Each changed file belongs to the deepest workspace package
-      # whose directory holds it, and the selection is those packages and
+      # whose directory contains it, and the selection is those packages and
       # every package that depends on them through a path dependency of any
       # kind. A file that belongs to no package selects everything, except
       # documentation (the root's Markdown, docs/, openspec/) that no Rust
@@ -486,7 +486,7 @@ jobs:
       # A generation larger than the volume still commits, but the next job
       # starts from an empty volume, so the job trims what it leaves behind.
       # The largest workspace here measured a 24.5 GB target/ and a 13 to 20 GB
-      # mbx bundle: mbx keeps a third of the volume, target/ is emptied once it
+      # mbx bundle. mbx keeps a third of the volume, target/ is emptied once it
       # passes half, and the toolchains and Cargo's home take what is left.
       #
       # Namespace commits the volume when the job's main process exits cleanly,
@@ -557,7 +557,7 @@ jobs:
       # The GitHub mise cache saves only mise's data directory, and rustup
       # keeps the toolchains in ~/.rustup and ~/.cargo, so a cache hit still
       # downloaded both of them. Here they move under the data directory,
-      # where the cache holds them; the jobs on the cache volume keep the
+      # where the cache stores them; the jobs on the cache volume keep the
       # default paths, which the volume holds.
       - &keep-toolchains
         name: Keep the toolchains in the mise cache
@@ -600,11 +600,11 @@ jobs:
         run: mise run deny:advisories
 
   # A published crate's semver comparison and cargo package, beside the build
-  # instead of after it. The job never writes the build cache: on a Namespace
+  # instead of after it. The job never writes the build cache. On a Namespace
   # runner it mounts the volume read-only on every event, because parallel
-  # jobs that commit one tag overwrite each other (last write wins, no merge),
-  # and on a GitHub-hosted runner it saves under its own key suffix, so it
-  # never races the build job for one key.
+  # jobs that commit one tag overwrite each other (last write wins, no merge).
+  # On a GitHub-hosted runner it saves under its own key suffix, so it never
+  # races the build job for one key.
   publish:
     name: Publish checks
     needs: changes
@@ -672,10 +672,10 @@ jobs:
         timeout-minutes: ${{ inputs.timeout-minutes }}
         run: mise x -- cargo package --locked --all-features --workspace
 
-  # The release freeze: check:registry fails while the default branch holds a
+  # The release freeze: check:registry fails while the default branch has a
   # version whose release is incomplete, after it waits for a running release
   # (VERCTL_RELEASE_WAIT, 1800 s when unset). It has its own job on the light
-  # runner, so that wait holds no build machine, and it runs on every pull
+  # runner, so that wait ties up no build machine. It runs on every pull
   # request and merge group, documentation-only ones too: TOOLCHAIN_ALWAYS
   # runs the install steps that a documentation-only build skips. verctl
   # reads the crates through cargo metadata, so the job needs the toolchain.
@@ -731,7 +731,7 @@ jobs:
   # this workflow for the same commit cancelled it (verify-jobs/README.md).
   #
   # `actions: read` is a caller contract: GitHub refuses to start a called
-  # workflow whose job asks for a permission its caller withholds, so a caller
+  # workflow whose job requests a permission its caller withholds, so a caller
   # grants it in the same change that moves its pin here.
   verify:
     name: Verify

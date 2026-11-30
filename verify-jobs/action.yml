@@ -27,8 +27,8 @@ runs:
     # caller's concurrency group cancels the older run, and a check that runs
     # always() would report it as failed, which a re-run of the whole workflow
     # then clears. So a cancelled result passes only when a newer run of this
-    # workflow, for the same event, branch and head commit, was created no
-    # later than the second the first cancelled job ended: that run is the one
+    # workflow exists, for the same event, branch and head commit, created no
+    # later than the second the first cancelled job ended. That run is the one
     # that cancelled it, and it reports instead. A job cancelled by its own
     # timeout with no such run, or a run cancelled with no newer run behind it,
     # still fails. The step does not read cancelled(): it starts after the jobs

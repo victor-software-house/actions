@@ -1,33 +1,33 @@
 # The reusable drift check. A caller's workflow runs on pull requests, on
-# merge queue entries, and on a daily schedule, and holds only the job that
+# merge queue entries, and on a daily schedule, and has only the job that
 # calls this one, by commit, passing the template-reader App's key:
 #
-#   on:
-#     pull_request:
-#       types: [opened, synchronize, reopened, ready_for_review]
-#     merge_group:
-#     schedule:
-#       - cron: "17 9 * * *"
-#   concurrency:
-#     group: template-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref_name }}
-#     cancel-in-progress: true
-#   jobs:
-#     template:
-#       if: ${{ !github.event.pull_request.draft }}
-#       uses: victor-software-house/actions/.github/workflows/template-check.yml@<commit> # <tag>
-#       permissions:
-#         contents: read
-#         issues: write
-#         id-token: write
-#       with:
-#         mise-version: <mise version>
-#         paths: |
-#           .copier-answers.yml
-#           <each file the template renders>
-#       secrets:
-#         RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
-#         RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
-#         TEMPLATES_APP_PRIVATE_KEY: ${{ secrets.TEMPLATES_APP_PRIVATE_KEY }}
+#     on:
+#       pull_request:
+#         types: [opened, synchronize, reopened, ready_for_review]
+#       merge_group:
+#       schedule:
+#         - cron: "17 9 * * *"
+#     concurrency:
+#       group: template-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref_name }}
+#       cancel-in-progress: true
+#     jobs:
+#       template:
+#         if: ${{ !github.event.pull_request.draft }}
+#         uses: victor-software-house/actions/.github/workflows/template-check.yml@<commit> # <tag>
+#         permissions:
+#           contents: read
+#           issues: write
+#           id-token: write
+#         with:
+#           mise-version: <mise version>
+#           paths: |
+#             .copier-answers.yml
+#             <each file the template renders>
+#         secrets:
+#           RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
+#           RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
+#           TEMPLATES_APP_PRIVATE_KEY: ${{ secrets.TEMPLATES_APP_PRIVATE_KEY }}
 #
 # The caller includes tasks/template.toml, whose template:check does the work,
 # so a developer runs the same check with `mise run template:check`.
@@ -78,7 +78,7 @@ on:
 # RELEASE_MIRROR_CI_KEY, and the jobs that install tools download through
 # the release mirror. `id-token: write` is a caller contract: the mise action
 # exchanges the job's OIDC token for a session token, and GitHub refuses to
-# start a called workflow whose job asks for a permission its caller withholds.
+# start a called workflow whose job requests a permission its caller withholds.
 permissions:
   contents: read
 
@@ -221,7 +221,7 @@ jobs:
           mirror-key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
           version: ${{ inputs.mise-version }}
           working_directory: ${{ inputs.working-directory }}
-          # The check needs only its own tools, not the repository's toolchain.
+          # The check needs only its own tools. The repository's toolchain stays out.
           install: false
       - name: Install the check's tools
         run: |

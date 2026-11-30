@@ -5,7 +5,7 @@ An inline `[tasks.<name>]` in the repository's `mise.toml` replaces a catalog ta
 
 ## Rust catalog
 
-`rust.toml` holds the standard Rust tasks.
+`rust.toml` contains the standard Rust tasks.
 Include it in `mise.toml` after `mise-tasks`, and set the toolchains it reads:
 
 ```toml
@@ -74,7 +74,7 @@ It runs `cargo metadata`, `jq` and `git grep`, so the repository pins `jq`.
 
 ### update:own
 
-Rust 1.100's resolver skips a version newer than the publish-age cooldown, unless `Cargo.lock` already holds it.
+Rust 1.100's resolver skips a version newer than the publish-age cooldown, unless `Cargo.lock` already has it.
 The including repository sets the cooldown with `CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE`.
 Cargo has no exemption for one crate, only for a registry.
 Crates our own accounts publish are trusted, so `update:own` updates exactly those past the cooldown.
@@ -83,7 +83,7 @@ Crates our own accounts publish are trusted, so `update:own` updates exactly tho
   The task fails when it is unset or empty, and when the crates.io lookup of a listed login fails, as it does for an unknown user.
 - It lists each login's crates through the crates.io API, and intersects them with the crates in `Cargo.lock` that come from crates.io, so a same-named crate from another registry stays out.
 - It runs one `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update` for the crates in the intersection.
-  Each is named as `-p <name>@<version>`, since cargo rejects a bare name that the lock holds in two versions.
+  Each is named as `-p <name>@<version>`, since cargo rejects a bare name that the lock has in two versions.
 - The allow setting covers the whole resolve, so a new release of an owned crate can pull a fresh crate we do not own past the cooldown.
 - The task records the packages of `Cargo.lock` before and after, read from the file so a feature off by default hides none.
   Only an owned crate from crates.io may be added or change version.
@@ -109,7 +109,7 @@ Run it by hand.
 
 ## Swift catalog
 
-`swift.toml` holds the standard Swift tasks.
+`swift.toml` contains the standard Swift tasks.
 Include it in `mise.toml` after `mise-tasks`:
 
 ```toml
@@ -175,7 +175,7 @@ The toolchain on the `PATH` runs every task, and the including repository select
 
 ## Template catalog
 
-`template.toml` holds `template:check`, `template:off` and `template:on`.
+`template.toml` contains `template:check`, `template:off` and `template:on`.
 Include it beside the Rust catalog:
 
 ```toml

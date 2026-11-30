@@ -15,7 +15,7 @@ for file in .github/workflows/template-check.yml .github/workflows/secrets.yml .
   yq -e '.on.workflow_call.inputs.runner.type == "string"' "$file" >/dev/null
 done
 
-# Execute the guard the workflow actually ships, not a second implementation.
+# Execute the guard the workflow ships, so no second implementation can drift.
 guard=$(yq -r '.jobs.build.steps[0].run' .github/workflows/rust-ci.yml)
 VALID_CONFIG=true CAPACITY_LABEL=cache-size-50gb CAPACITY_GB=50 bash -c "$guard"
 mkdir -p target

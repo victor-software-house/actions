@@ -12,7 +12,7 @@ A release job fetches them through
 The broker checks the job's GitHub OIDC token against the repository's connection before it releases the values.
 The connection names the repository, the `release` environment and the branch.
 
-No repository holds a copy, so rotating a credential means changing it in that one Environment.
+No repository stores a copy, so rotating a credential means changing it in that one Environment.
 
 ## Caller
 
@@ -63,6 +63,6 @@ A pull request from a fork gets no secret, so it cannot reach the action.
 | Input | Default | Effect |
 |:--|:--|:--|
 | `workload-id` | required | The repository's 1Password workload, its `OP_WORKLOAD_ID` variable |
-| `environment-id` | required | The 1Password Environment that holds the signing set, `OP_ENVIRONMENT_ID` |
+| `environment-id` | required | The 1Password Environment that stores the signing set, `OP_ENVIRONMENT_ID` |
 | `integration-key` | required | The organization secret `OP_INTEGRATION_KEY`, useless without a matching OIDC token |
 | `installer` | `false` | Also imports the Developer ID Installer identity |

@@ -4,18 +4,18 @@
 #   [settings]
 #   experimental = true  # mise loads git:: task includes only with this on
 #
-#   [task_config]
-#   includes = [
-#     "mise-tasks",
-#     "git::https://github.com/victor-software-house/actions.git//tasks/swift.toml?ref=<commit>",
-#   ]
+#     [task_config]
+#     includes = [
+#       "mise-tasks",
+#       "git::https://github.com/victor-software-house/actions.git//tasks/swift.toml?ref=<commit>",
+#     ]
 #
 # The catalog names no Swift or Xcode version: the toolchain on the PATH runs
 # every task, and the including repository selects it (DEVELOPER_DIR on macOS).
 # Every task needs only the toolchain: swift format, docc, symbol graph
 # extraction and API digestion ship inside it, so nothing installs and no
 # manifest names a plugin. The including repository defines check from the
-# tasks it wants.
+# tasks it needs.
 ["swift:build"]
 description = "Build the package and its tests"
 run = "swift build --build-tests"

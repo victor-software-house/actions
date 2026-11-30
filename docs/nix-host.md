@@ -50,7 +50,7 @@ jobs:
 | `cache-store` | empty | The cache's `s3://` store URL, with its endpoint and region as query parameters and no credentials; required when `upload` is true |
 | `substituter` | empty | The cache's read URL; empty adds no substituter |
 | `trusted-public-key` | empty | The public key that verifies the cache's signatures; empty adds no key |
-| `environment` | empty | The GitHub environment that holds the upload secrets; empty uses none |
+| `environment` | empty | The GitHub environment that stores the upload secrets; empty uses none |
 | `timeout-minutes` | `30` | Cancels a hung build |
 
 ## Secrets

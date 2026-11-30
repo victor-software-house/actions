@@ -49,7 +49,7 @@ crate() {
   fi
 }
 
-# Resets the crate variables to a crate set as the standard says.
+# Resets the crate variables to the standard crate set.
 standard() {
   package=''
   features='extra = []'

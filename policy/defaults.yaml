@@ -19,7 +19,7 @@ workflow_policy_defaults:
     # The third ending is the group of a workflow that also runs on
     # merge_group: every merge queue entry shares one group per base branch, so
     # a newer entry's run cancels the runs below it. The queue merges on the
-    # head entry's result alone, and that commit holds every entry below it.
+    # head entry's result alone, and that commit contains every entry below it.
     # Outside the queue the same expression gives the pull request group,
     # draft suffix included.
     endings:

@@ -86,7 +86,7 @@ That is `mise.<profile>.toml` with its `mise.<profile>.lock`, and the caller nam
 - A repository loads the same profile locally through `.miserc.toml`, with `env = ["dev", "test"]`.
 
 The mise cache key carries `MISE_ENV` and the hash of every `mise*.lock`.
-So the build job's cache holds the profile's tools, and no other job restores it.
+So the build job's cache contains the profile's tools, and no other job restores it.
 
 ### Time limits
 
@@ -115,7 +115,7 @@ The workflow refuses a run that lacks this configuration.
   So only reviewed code writes the toolchains and the store every later build runs.
 - A pull request, or a run on another branch, reads the volume and never commits it.
 - A last step keeps the volume under its size.
-  After a passing build, `mbx gc` holds the store to a third of it, and `target/` is emptied once it passes half.
+  After a passing build, `mbx gc` keeps the store to a third of it, and `target/` is emptied once it passes half.
   The same collection drops cached results for a compiler version unused for 14 days, so a toolchain bump does not leave the old compiler's results on the volume.
 
 Parallel jobs that commit one cache tag overwrite each other: the last write wins, with no merge step
@@ -133,7 +133,7 @@ A push to the default branch always builds, so the mbx cache saved from it stays
 A pull request runs only the tests its diff can reach.
 A merge queue run, a push and a dispatch run every test.
 
-- Each changed file belongs to the deepest workspace package whose directory holds it.
+- Each changed file belongs to the deepest workspace package whose directory contains it.
 - The selection is those packages, and every package that depends on them through a path dependency.
 - A file that belongs to no package, such as `Cargo.lock` or a workflow, selects every test.
 
@@ -163,7 +163,7 @@ The `Verify` check reports a result either way.
 | Input | Default | Effect |
 |:--|:--|:--|
 | `mise-version` | required | The mise release to install |
-| `working-directory` | `.` | The directory that holds the crate's `mise.toml` |
+| `working-directory` | `.` | The directory that contains the crate's `mise.toml` |
 | `advisories` | `true` | Runs `mise run deny:advisories` in `Static checks` |
 | `semver` | `false` | Runs `mise run semver` and `cargo package`, for a published crate |
 | `timeout-minutes` | `8` | Cancels a hung `Verify`, `Semver` or `Package` step |

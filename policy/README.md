@@ -27,7 +27,7 @@ The group may end with `${{ github.event.pull_request.draft && '-draft' || '' }}
 
 A workflow that also runs on `merge_group` may end its group with the queue expression.
 That expression gives every merge queue entry one group per base branch, so a newer entry cancels the runs below it.
-The queue merges on the head entry's result alone, and that commit holds every entry below it.
+The queue merges on the head entry's result alone, and that commit contains every entry below it.
 
 Outside the queue the expression gives the pull request group.
 It cancels the run a new push replaces, always or for pull request runs only.
@@ -64,7 +64,7 @@ A step's `run` is one command, such as `mise run test`, with its settings in `en
 The rule counts the command lines of each step in a job's `steps`.
 Comment lines and blank lines do not count, and a command continued with a trailing backslash counts once.
 As in the shell, a comment line never continues, and a continuation that reaches a comment line ends there.
-A script of more lines fails, and the message names its job and step.
+A script of more lines fails, with its job and step in the message.
 
 The rule is named for scripts, because `workflow_run` is a GitHub Actions trigger.
 It reads workflow jobs only; a composite action's steps are not checked.
@@ -121,7 +121,7 @@ git ls-files -z ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yam
 
 ### Workflow text
 
-`workflow_lib` holds what the rules share.
+`workflow_lib` contains what the rules share.
 conftest parses each workflow as YAML, which drops its comments.
 So the pins rule reads each file's text from data instead.
 `policy/texts.sh`, run from the repository root, writes every workflow's text as YAML under `workflow_texts`.
@@ -148,7 +148,7 @@ A rule fails when the defaults are not loaded, instead of passing everything.
 
 ### Exceptions
 
-The same file holds the repository's exceptions:
+The same file contains the repository's exceptions:
 
 ```yaml
 workflow_policy:

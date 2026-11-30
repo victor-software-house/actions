@@ -7,7 +7,7 @@
 # the workflow token may not open one, so the bump opens and merges its pull
 # request as the Version Packages App. The caller passes that App's two
 # organization secrets, and the App is installed on the tap and on the
-# repository that holds the release.
+# repository that has the release.
 name: Homebrew bump
 
 on:

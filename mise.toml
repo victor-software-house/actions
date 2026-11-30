@@ -19,8 +19,8 @@ lockfile_platforms = ["linux-x64", "macos-arm64"]
 locked = true
 
 [tools]
-# jactionlint, the maintained fork mise points actionlint users to; it knows
-# the Ubuntu 26.04 hosted runners.
+# jactionlint, the maintained fork mise points actionlint users to; it
+# supports the Ubuntu 26.04 hosted runners.
 jactionlint = "2.5.0"
 # check:catalog reads the TOML catalogs as JSON.
 yq = "4.54.1"
