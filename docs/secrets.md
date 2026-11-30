@@ -17,7 +17,7 @@ jobs:
       contents: read
       id-token: write
     with:
-      mise-version: 2026.11.6
+      mise-version: 2026.11.15
     secrets:
       RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
       RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}

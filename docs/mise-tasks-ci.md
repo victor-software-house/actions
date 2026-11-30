@@ -30,7 +30,7 @@ jobs:
       packages: write
     uses: victor-software-house/actions/.github/workflows/mise-tasks-ci.yml@<commit> # main, <date>
     with:
-      mise-version: 2026.11.6
+      mise-version: 2026.11.15
       publish: ${{ github.event_name == 'push' }}
     secrets:
       RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
