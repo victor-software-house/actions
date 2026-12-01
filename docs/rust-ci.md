@@ -57,6 +57,9 @@ A ruleset requires only `Verify`, as `verify / Verify` from a caller job named `
 So the jobs behind it can change without a ruleset change.
 An upstream failure cannot skip a required check into green.
 
+A `schedule` run skips `Build and test`, `Publish checks`, and `Release freeze`.
+It runs only `Static checks` (including `deny:advisories` when `advisories` is true) and `Verify` on `light-runner`, so daily advisory checks compile nothing.
+
 A step the workflow does not run, such as a release build, goes in a job of the calling workflow beside the call.
 
 ## Runners
@@ -121,8 +124,7 @@ So `Publish checks` mounts the volume read-only.
 ### GitHub-hosted runners
 
 The job restores the mise install cache from GitHub Actions and configures mbx with the [mbx-cache action](../mbx-cache/README.md) against the organization's remote R2 cache.
-Only pushes to the default branch receive read-write credentials; pull requests, merge groups, and `workflow_dispatch` runs receive read-only credentials.
-Callers that want warm remote reads must trigger this workflow on pushes to the default branch.
+Default-branch `push` and default-branch `merge_group` runs receive read-write credentials; pull requests and `workflow_dispatch` runs receive read-only credentials.
 `Publish checks` sets `MBX_REMOTE_MODE=read-only` on its build steps so it never writes to the remote cache.
 Without `RELEASE_MIRROR_URL` or an OIDC token, mbx falls back to its local store.
 

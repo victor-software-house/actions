@@ -157,7 +157,7 @@ jobs:
   build:
     name: Build and test
     needs: changes
-    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && github.event_name != 'schedule' }}
     # Final labels come from the rendered caller. Only cache-write permission
     # depends on the event; a documentation-only change takes the light runner.
     runs-on: ${{ needs.changes.outputs.build == 'false' && inputs.light-runner || fromJSON((github.event_name == 'merge_group' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) && inputs.build-runner || inputs.read-only-runner) }}
@@ -367,9 +367,9 @@ jobs:
           done
       # The remote cache stores mbx's compiled objects in R2 under this
       # repository's prefix, with short-lived credentials the release mirror
-      # signs for the job's OIDC token. Only pushes to the default branch write;
-      # every other event reads. Without an endpoint or an OIDC token, mbx
-      # builds with its local store only.
+      # signs for the job's OIDC token. Pushes and merge queue runs for the
+      # default branch write; every other event reads. Without an endpoint or
+      # an OIDC token, mbx builds with its local store only.
       #
       # The cache only speeds the job up, so its result never decides the
       # job's.
@@ -587,7 +587,7 @@ jobs:
   publish:
     name: Publish checks
     needs: changes
-    if: ${{ inputs.semver && !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.build != 'false' }}
+    if: ${{ inputs.semver && !cancelled() && !github.event.pull_request.draft && github.event_name != 'schedule' && needs.changes.outputs.build != 'false' }}
     runs-on: ${{ fromJSON(inputs.read-only-runner) }}
     permissions:
       contents: read
@@ -664,7 +664,7 @@ jobs:
   registry:
     name: Release freeze
     needs: changes
-    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && github.event_name != 'schedule' }}
     runs-on: ${{ inputs.light-runner }}
     timeout-minutes: 45
     env:
