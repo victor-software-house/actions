@@ -168,7 +168,9 @@ jobs:
         task: ${{ fromJSON(needs.changes.outputs.build == 'false' && '["docs"]' || inputs.verify-tasks) }}
     # Final labels come from the rendered caller. Only cache-write permission
     # depends on the event; a documentation-only change takes the light runner.
-    runs-on: ${{ needs.changes.outputs.build == 'false' && inputs.light-runner || fromJSON((github.event_name == 'merge_group' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) && inputs.build-runner || inputs.read-only-runner) }}
+    # Only the first shard may commit a shared cache volume; parallel writers
+    # of one tag overwrite each other (last write wins).
+    runs-on: ${{ needs.changes.outputs.build == 'false' && inputs.light-runner || fromJSON((matrix.task == fromJSON(inputs.verify-tasks)[0] && (github.event_name == 'merge_group' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))) && inputs.build-runner || inputs.read-only-runner) }}
     # Every step carries its own limit, so the job is bounded by their sum.
     # A job limit cannot add the inputs' minutes to the fixed ones, since
     # expressions have no arithmetic, and one at the Verify limit cancelled
@@ -489,7 +491,7 @@ jobs:
       # earlier step passed, so a red run never trims the store a green run
       # would reuse; the target/ size limit applies to every run.
       - name: Trim the cache volume
-        if: ${{ !cancelled() && needs.changes.outputs.build != 'false' && inputs.cache-volume }}
+        if: ${{ !cancelled() && needs.changes.outputs.build != 'false' && inputs.cache-volume && matrix.task == fromJSON(inputs.verify-tasks)[0] }}
         continue-on-error: true
         timeout-minutes: 3
         shell: bash
