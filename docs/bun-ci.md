@@ -41,13 +41,13 @@ The build job also reads the organization's packages, so the caller grants `pack
 
 | Job | Runner | Runs |
 |:--|:--|:--|
-| `Changes` | `light-runner` | On a pull request, whether it changes anything besides documentation |
-| `Build and test` | `build-runner`; light for documentation-only changes | `mise run verify`, or the documentation checks |
+| `Changes` | `light-runner` | On pull requests and merge groups, classifies the diff as `docs`, `version`, or `code` via [build-scope](../build-scope/README.md) |
+| `Build and test` | `build-runner`; light for `docs` and `version` changes | `mise run verify` for `code`, light docs checks for `docs`, or light docs checks plus `check:versions` for `version` |
 | `Verify` | `light-runner` | Reports the build's result through [verify-jobs](../verify-jobs/README.md) |
 
-Documentation is the root's Markdown files, `docs/` and `openspec/`.
-A documentation file still counts as a build input when a TypeScript or JavaScript source names its path.
-A documentation-only pull request runs whichever of `lint:md`, `lint:typos`, `lint:prose` and `specs` the repository defines.
+`Changes` uses [build-scope](../build-scope/README.md) with `bun: true`.
+`docs` runs whichever of `lint:md`, `lint:typos`, `lint:prose`, and `specs` the repository defines.
+`version` runs those checks plus `check:versions` when defined, skipping the full build and test suite on pure `verctl` Version PRs.
 
 ## Dependencies
 

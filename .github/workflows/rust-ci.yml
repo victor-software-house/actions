@@ -96,67 +96,37 @@ env:
   MBX_GC_AUTO: "0"
 
 jobs:
-  # Whether a pull request changes anything the build reads. Documentation is
-  # the root's Markdown files, docs/, and openspec/. A documentation file
-  # still counts as a build input when a Rust source names its path (a test
-  # that reads it, include_str!), and every pull request builds
-  # for a published crate, whose Package step ships documentation files.
+  # Classifies pull requests and merge groups as docs, version, or code through
+  # the shared build-scope action so documentation-only changes and pure
+  # release version bumps skip redundant Rust builds.
   changes:
     name: Changes
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    if: >-
+      ${{ !github.event.pull_request.draft && github.event_name != 'push'
+      && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
     runs-on: ${{ inputs.light-runner }}
-    # One API call and a checkout to search; the caller supplies its runner.
+    # One API call and a checkout to inspect; the caller supplies its runner.
     timeout-minutes: 3
     permissions:
       contents: read
       pull-requests: read
     outputs:
+      scope: ${{ steps.scope.outputs.scope }}
       build: ${{ steps.scope.outputs.build }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Detect changed paths
-        id: filter
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          list-files: json
-          filters: |
-            all:
-              - '**'
-            docs:
-              - '*.md'
-              - 'docs/**'
-              - 'openspec/**'
-      - name: Decide whether to build
+          # A pull request needs HEAD^1 to inspect manifest diffs; a merge group
+          # compares against base_sha through git history.
+          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '2' }}
+      - name: Classify changed scope
         id: scope
-        shell: bash
-        env:
-          ALL: ${{ steps.filter.outputs.all_count }}
-          DOCS: ${{ steps.filter.outputs.docs_count }}
-          DOCS_FILES: ${{ steps.filter.outputs.docs_files }}
-          PUBLISHED: ${{ inputs.semver }}
-        run: |
-          build=false
-          if [ "$ALL" != "$DOCS" ]; then
-            build=true
-          elif [ "$PUBLISHED" = true ]; then
-            echo "A published crate packages its documentation, so every pull request builds."
-            build=true
-          else
-            while IFS= read -r file; do
-              # A Rust source that reads the file spells its path from the root,
-              # as a test run there does, or a relative path that climbs to the
-              # root and ends in it, as include_str! from a crate does.
-              if git grep -qF -e "/$file\"" -e "\"$file\"" -e "\"./$file\"" -- '*.rs'; then
-                echo "A Rust source reads $file, so the build reads it."
-                build=true
-                break
-              fi
-            done < <(jq -r '.[]' <<<"$DOCS_FILES")
-          fi
-          echo "build=$build" >>"$GITHUB_OUTPUT"
+        uses: victor-software-house/actions/build-scope@e5d43965573528a4232a652ae8ddf07eba602b9b # main, 2026-12-01
+        with:
+          rust: true
+          published: ${{ inputs.semver && 'true' || 'false' }}
 
   build:
     name: >-
@@ -167,12 +137,13 @@ jobs:
     if: >-
       ${{ !cancelled()
       && !github.event.pull_request.draft
-      && github.event_name != 'schedule' }}
+      && github.event_name != 'schedule'
+      && needs.changes.outputs.scope != 'version' }}
     strategy:
       fail-fast: false
       matrix:
         task: >-
-          ${{ fromJSON(needs.changes.outputs.build == 'false'
+          ${{ fromJSON(needs.changes.outputs.scope == 'docs'
           && '["docs"]'
           || inputs.verify-tasks) }}
     # Final labels come from the rendered caller. Only cache-write permission
@@ -180,7 +151,7 @@ jobs:
     # Only the first shard may commit a shared cache volume; parallel writers
     # of one tag overwrite each other (last write wins).
     runs-on: >-
-      ${{ needs.changes.outputs.build == 'false' && inputs.light-runner
+      ${{ needs.changes.outputs.scope == 'docs' && inputs.light-runner
       || fromJSON((matrix.task == fromJSON(inputs.verify-tasks)[0]
       && (github.event_name == 'merge_group'
       || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
@@ -203,7 +174,7 @@ jobs:
     # mise.<profile>.lock, so this job's cache never mixes with the others'.
     env:
       MISE_ENV: >-
-        ${{ needs.changes.outputs.build != 'false'
+        ${{ needs.changes.outputs.scope != 'docs'
         && inputs.test-profiles != ''
         && format('ci,{0}', inputs.test-profiles)
         || 'ci' }}
@@ -256,7 +227,7 @@ jobs:
       # commits the volume, whatever its steps' results; the next job forks
       # the newest commit on its node.
       - name: Mount the cache volume
-        if: needs.changes.outputs.build != 'false' && inputs.cache-volume
+        if: needs.changes.outputs.scope != 'docs' && inputs.cache-volume
         continue-on-error: true
         timeout-minutes: 3
         uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
@@ -295,7 +266,7 @@ jobs:
       - &install-toolchain
         name: Install locked toolchain
         id: toolchain
-        if: needs.changes.outputs.build != 'false' || env.TOOLCHAIN_ALWAYS == 'true'
+        if: needs.changes.outputs.scope != 'docs' || env.TOOLCHAIN_ALWAYS == 'true'
         continue-on-error: true
         timeout-minutes: 3
         uses: victor-software-house/actions/mise@709f38b9fd8a10a921917308bb8abe921182ce26 # main, 2026-11-26
@@ -363,7 +334,7 @@ jobs:
       # cache stays off, so this run never saves a cache without Rust that a
       # later build would restore.
       - name: Install the tools without Rust
-        if: needs.changes.outputs.build == 'false'
+        if: needs.changes.outputs.scope == 'docs'
         timeout-minutes: 3
         uses: victor-software-house/actions/mise@709f38b9fd8a10a921917308bb8abe921182ce26 # main, 2026-11-26
         env:
@@ -375,14 +346,14 @@ jobs:
           working_directory: ${{ inputs.working-directory }}
           cache: false
       - name: Documentation checks
-        if: needs.changes.outputs.build == 'false'
+        if: needs.changes.outputs.scope == 'docs'
         timeout-minutes: 3
         shell: bash
         env:
           MISE_DISABLE_TOOLS: rust
         run: |
           tasks=()
-          for task in lint:md lint:typos specs; do
+          for task in lint:md lint:typos lint:prose specs; do
             if mise tasks info "$task" >/dev/null 2>&1; then
               tasks+=("$task")
             fi
@@ -403,7 +374,7 @@ jobs:
       # The cache only speeds the job up, so its result never decides the
       # job's.
       - name: Cache builds with mbx
-        if: needs.changes.outputs.build != 'false' && !inputs.cache-volume
+        if: needs.changes.outputs.scope != 'docs' && !inputs.cache-volume
         continue-on-error: true
         timeout-minutes: 3
         uses: victor-software-house/actions/mbx-cache@d8af44646aff824db77d455f4fc05e0d6d6c6b97 # main, 2026-11-30
@@ -414,7 +385,7 @@ jobs:
       # On a cache volume mbx's store is already in place: the local backend
       # only sets mbx up, with no restore or export.
       - name: Cache builds with mbx on the volume
-        if: needs.changes.outputs.build != 'false' && inputs.cache-volume
+        if: needs.changes.outputs.scope != 'docs' && inputs.cache-volume
         continue-on-error: true
         timeout-minutes: 2
         uses: victor-software-house/mr-boxington-action@535e3459742146fa60f90ac2752e9e524c92e0f7 # v1.7.4-vsh.1
@@ -434,7 +405,7 @@ jobs:
       # building fewer packages would resolve features per package and
       # rebuild dependencies the full build already has.
       - name: Select tests from the diff
-        if: github.event_name == 'pull_request' && needs.changes.outputs.build != 'false'
+        if: github.event_name == 'pull_request' && needs.changes.outputs.scope != 'docs'
         timeout-minutes: 2
         shell: bash
         run: |
@@ -486,7 +457,7 @@ jobs:
           echo "Tests run for: $filterset"
           echo "TEST_FILTERSET=$filterset" >>"$GITHUB_ENV"
       - name: Verify
-        if: needs.changes.outputs.build != 'false'
+        if: needs.changes.outputs.scope != 'docs'
         timeout-minutes: ${{ inputs.timeout-minutes }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -512,7 +483,7 @@ jobs:
       - name: Trim the cache volume
         if: >-
           ${{ !cancelled()
-          && needs.changes.outputs.build != 'false'
+          && needs.changes.outputs.scope != 'docs'
           && inputs.cache-volume
           && env.PRIMARY_SHARD == 'true' }}
         continue-on-error: true
@@ -546,7 +517,7 @@ jobs:
   static:
     name: Static checks
     needs: changes
-    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.build != 'false' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.scope != 'docs' }}
     runs-on: ${{ inputs.light-runner }}
     # No cache volume here, so the toolchain steps use the GitHub mise cache
     # on every runner.
@@ -554,6 +525,8 @@ jobs:
       TOOLCHAIN_CACHE: "true"
     permissions:
       contents: read
+      # check:versions reads the pull request when verifying version changes.
+      pull-requests: read
       # The mise action's release mirror session token.
       id-token: write
     defaults:
@@ -567,6 +540,8 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
+          # check:versions and check:registry read git history against the base.
+          fetch-depth: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '0' || '1' }}
       # The GitHub mise cache saves only mise's data directory, and rustup
       # keeps the toolchains in ~/.rustup and ~/.cargo, so a cache hit still
       # downloaded both of them. Here they move under the data directory,
@@ -610,6 +585,23 @@ jobs:
             echo "::error::Failed: ${failed[*]}"
             exit 1
           fi
+      # Verifies manifest versions match the default branch outside a Version
+      # PR, and replays verctl version on a Version PR so the diff is proven
+      # even when Build and test is skipped.
+      - name: Version check
+        if: >-
+          ${{ !cancelled()
+          && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+          && (steps.toolchain.outcome == 'success' || steps.toolchain-retry.outcome == 'success') }}
+        timeout-minutes: 3
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if ! mise tasks info check:versions >/dev/null 2>&1; then
+            exit 0
+          fi
+          mise run check:versions
       # Runs even when a static check failed, so one run reports both, but
       # not when setup failed: without the toolchain it would only repeat
       # that failure under another name. Either install attempt counts: a first
@@ -628,7 +620,7 @@ jobs:
   publish:
     name: Publish checks
     needs: changes
-    if: ${{ inputs.semver && !cancelled() && !github.event.pull_request.draft && github.event_name != 'schedule' && needs.changes.outputs.build != 'false' }}
+    if: ${{ inputs.semver && !cancelled() && !github.event.pull_request.draft && github.event_name != 'schedule' && needs.changes.outputs.scope != 'docs' }}
     runs-on: ${{ fromJSON(inputs.read-only-runner) }}
     permissions:
       contents: read

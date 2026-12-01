@@ -55,69 +55,41 @@ env:
   MISE_ENV: ci
 
 jobs:
-  # Whether a pull request changes anything the build reads. Documentation is
-  # the root's Markdown files, docs/, and openspec/. A documentation file
-  # still counts as a build input when a source names its path, such as a
-  # test that reads it.
+  # Classifies pull requests and merge groups as docs, version, or code through
+  # the shared build-scope action so documentation-only changes and pure
+  # release version bumps skip redundant builds.
   changes:
     name: Changes
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    if: >-
+      ${{ !github.event.pull_request.draft && github.event_name != 'push'
+      && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
     runs-on: ${{ inputs.light-runner }}
-    # One API call and a checkout to search; the caller supplies its runner.
+    # One API call and a checkout to inspect; the caller supplies its runner.
     timeout-minutes: 3
     permissions:
       contents: read
       pull-requests: read
     outputs:
+      scope: ${{ steps.scope.outputs.scope }}
       build: ${{ steps.scope.outputs.build }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Detect changed paths
-        id: filter
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          list-files: json
-          filters: |
-            all:
-              - '**'
-            docs:
-              - '*.md'
-              - 'docs/**'
-              - 'openspec/**'
-      - name: Decide whether to build
+          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '2' }}
+      - name: Classify changed scope
         id: scope
-        shell: bash
-        env:
-          ALL: ${{ steps.filter.outputs.all_count }}
-          DOCS: ${{ steps.filter.outputs.docs_count }}
-          DOCS_FILES: ${{ steps.filter.outputs.docs_files }}
-        run: |
-          build=false
-          if [ "$ALL" != "$DOCS" ]; then
-            build=true
-          else
-            while IFS= read -r file; do
-              # A source that reads the file spells its path from the root, or
-              # a relative path that climbs to the root and ends in it.
-              if git grep -qF -e "/$file\"" -e "\"$file\"" -e "\"./$file\"" -e "/$file'" -e "'$file'" -e "'./$file'" \
-                -- '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' '*.mts' '*.cts'; then
-                echo "A source reads $file, so the build reads it."
-                build=true
-                break
-              fi
-            done < <(jq -r '.[]' <<<"$DOCS_FILES")
-          fi
-          echo "build=$build" >>"$GITHUB_OUTPUT"
+        uses: victor-software-house/actions/build-scope@e5d43965573528a4232a652ae8ddf07eba602b9b # main, 2026-12-01
+        with:
+          bun: true
 
   build:
     name: Build and test
     needs: changes
     if: ${{ !cancelled() && !github.event.pull_request.draft }}
-    # Final labels come from the rendered caller; a documentation-only change
-    # takes the light runner.
+    # Final labels come from the rendered caller; documentation-only and pure
+    # version-bump changes take the light runner.
     runs-on: ${{ needs.changes.outputs.build == 'false' && inputs.light-runner || fromJSON(inputs.build-runner) }}
     permissions:
       contents: read
@@ -137,6 +109,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ needs.changes.outputs.scope == 'version' && '0' || '1' }}
       # The tools cache is keyed on the mise lock files, which pin every tool a
       # locked install takes. mise-action's default key hashes every config
       # file instead. A template update edits mise.toml, so that key would
@@ -168,9 +141,9 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/bun.lock', inputs.working-directory)) }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      # A documentation-only pull request runs the documentation checks the
-      # repository defines.
-      - name: Documentation checks
+      # A documentation-only or pure version-bump change runs the light checks
+      # the repository defines without the full build and test suite.
+      - name: Light checks
         if: needs.changes.outputs.build == 'false'
         timeout-minutes: 3
         shell: bash
@@ -179,15 +152,20 @@ jobs:
         # provider, so the two steps that run mise get it, and no other step.
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          SCOPE: ${{ needs.changes.outputs.scope }}
         run: |
+          candidates=(lint:md lint:typos lint:prose specs)
+          if [ "$SCOPE" = version ]; then
+            candidates+=(check:versions)
+          fi
           tasks=()
-          for task in lint:md lint:typos lint:prose specs; do
+          for task in "${candidates[@]}"; do
             if mise tasks info "$task" >/dev/null 2>&1; then
               tasks+=("$task")
             fi
           done
           if [ "${#tasks[@]}" -eq 0 ]; then
-            echo "This repository defines no documentation check."
+            echo "This repository defines no matching light check."
             exit 0
           fi
           failed=()
