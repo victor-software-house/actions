@@ -5,7 +5,7 @@
 # lock step finds nothing to lock under a stub mise. The task's tools are left
 # out, so nothing installs.
 set -euo pipefail
-catalog="$PWD/tasks/template.toml"
+task_script="$PWD/tasks/template-catalog/template/on.sh"
 mise=$(command -v mise)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -43,7 +43,9 @@ EOF
 git -C "$work/repo" init -q
 git -C "$work/repo" add .
 git -C "$work/repo" commit -q -m answers
-yq -p toml -o toml '{"tasks": {"template:on": (.["template:on"] | del(.tools))}}' "$catalog" >"$work/repo/mise.toml"
+mkdir -p "$work/repo/mise-tasks/template"
+grep -v '^#MISE tools ' "$task_script" >"$work/repo/mise-tasks/template/on.sh"
+chmod +x "$work/repo/mise-tasks/template/on.sh"
 
 # uvx records its arguments, one per line. mise lists no tool to lock.
 cat >"$work/bin/uvx" <<'EOF'

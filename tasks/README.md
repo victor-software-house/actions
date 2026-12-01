@@ -175,19 +175,19 @@ The toolchain on the `PATH` runs every task, and the including repository select
 
 ## Template catalog
 
-`template.toml` contains `template:check`, `template:off` and `template:on`.
-Include it beside the Rust catalog:
+`tasks/template-catalog/` contains the executable file tasks `template:check`, `template:off` and `template:on`.
+Include the directory beside the Rust catalog:
 
 ```toml
 [task_config]
 includes = [
   "mise-tasks",
-  "git::https://github.com/victor-software-house/actions.git//tasks/template.toml?ref=<commit>",
+  "git::https://github.com/victor-software-house/actions.git//tasks/template-catalog?ref=<commit>",
 ]
 ```
 
 Copier runs through `uvx`, at the version the template pins as `"pypi:copier"` in its own `mise.toml`.
-Each task declares uv and python in its `tools` table, and `mise lock` records them in the repository's lock.
+Each script declares uv and python in its `#MISE tools` header, and `mise lock` records them in the repository's lock.
 
 ### template:check
 
