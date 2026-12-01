@@ -34,6 +34,7 @@ The build job also reads the organization's packages, so the caller grants `pack
 | `mise-version` | none | The mise release the job installs |
 | `working-directory` | `.` | The directory that contains `mise.toml` and `bun.lock` |
 | `timeout-minutes` | `8` | The limit of the Verify step |
+| `verify-tasks` | `["verify"]` | JSON array of mise task shards to run in parallel (`"verify:test"` or `{"name": "Unit tests", "task": "verify:test", "runner": "macos-26"}`) |
 | `build-runner` | `["ubuntu-26.04"]` | The build job's final labels, as a JSON array |
 | `light-runner` | `ubuntu-26.04` | The label of the `Changes` and `Verify` jobs, and of a documentation-only build |
 

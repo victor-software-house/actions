@@ -61,7 +61,7 @@ on:
         type: string
         default: ""
       verify-tasks:
-        description: JSON array of mise task names or {name, task} shard objects to run in parallel
+        description: JSON array of mise task names or {name, task, runner} shard objects to run in parallel
         type: string
         default: '["verify"]'
     secrets:
@@ -148,12 +148,13 @@ jobs:
           || inputs.verify-tasks) }}
     # Final labels come from the rendered caller. Only cache-write permission
     # depends on the event; a documentation-only change takes the light runner.
+    # A shard object may override runner for OS- or architecture-specific tasks.
     # Only the first shard may commit a shared cache volume; parallel writers
     # of one tag overwrite each other (last write wins).
     runs-on: >-
       ${{ needs.changes.outputs.scope == 'docs' && inputs.light-runner
-      || fromJSON(((matrix.task.task || matrix.task)
-      == (fromJSON(inputs.verify-tasks)[0].task || fromJSON(inputs.verify-tasks)[0])
+      || matrix.task.runner
+      || fromJSON((toJSON(matrix.task) == toJSON(fromJSON(inputs.verify-tasks)[0])
       && (github.event_name == 'merge_group'
       || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
       && inputs.build-runner || inputs.read-only-runner) }}
@@ -180,8 +181,9 @@ jobs:
         && format('ci,{0}', inputs.test-profiles)
         || 'ci' }}
       PRIMARY_SHARD: >-
-        ${{ (matrix.task.task || matrix.task)
-        == (fromJSON(inputs.verify-tasks)[0].task || fromJSON(inputs.verify-tasks)[0]) }}
+        ${{ toJSON(matrix.task) == toJSON(fromJSON(inputs.verify-tasks)[0])
+        && !matrix.task.runner }}
+      TOOLCHAIN_CACHE: ${{ matrix.task.runner && 'true' || 'false' }}
     defaults:
       run:
         working-directory: ${{ inputs.working-directory }}
@@ -230,7 +232,7 @@ jobs:
       # commits the volume, whatever its steps' results; the next job forks
       # the newest commit on its node.
       - name: Mount the cache volume
-        if: needs.changes.outputs.scope != 'docs' && inputs.cache-volume
+        if: needs.changes.outputs.scope != 'docs' && inputs.cache-volume && !matrix.task.runner
         continue-on-error: true
         timeout-minutes: 3
         uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
@@ -377,7 +379,7 @@ jobs:
       # The cache only speeds the job up, so its result never decides the
       # job's.
       - name: Cache builds with mbx
-        if: needs.changes.outputs.scope != 'docs' && !inputs.cache-volume
+        if: needs.changes.outputs.scope != 'docs' && (!inputs.cache-volume || matrix.task.runner)
         continue-on-error: true
         timeout-minutes: 3
         uses: victor-software-house/actions/mbx-cache@d8af44646aff824db77d455f4fc05e0d6d6c6b97 # main, 2026-11-30
@@ -388,7 +390,7 @@ jobs:
       # On a cache volume mbx's store is already in place: the local backend
       # only sets mbx up, with no restore or export.
       - name: Cache builds with mbx on the volume
-        if: needs.changes.outputs.scope != 'docs' && inputs.cache-volume
+        if: needs.changes.outputs.scope != 'docs' && inputs.cache-volume && !matrix.task.runner
         continue-on-error: true
         timeout-minutes: 2
         uses: victor-software-house/mr-boxington-action@535e3459742146fa60f90ac2752e9e524c92e0f7 # v1.7.4-vsh.1
@@ -464,15 +466,14 @@ jobs:
         timeout-minutes: ${{ inputs.timeout-minutes }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          SHARD_ENTRY: ${{ toJSON(matrix.task) }}
+          VERIFY_TASK: ${{ matrix.task.task || matrix.task }}
         shell: bash
         run: |
-          task=$(jq -er '
-            if type == "string" and length > 0 then .
-            elif type == "object" and (.task | type == "string" and length > 0) then .task
-            else error("verify-tasks shard must be a non-empty task string or an object with a non-empty task key")
-            end' <<<"$SHARD_ENTRY")
-          mise run "$task"
+          if [ -z "$VERIFY_TASK" ] || [ "$VERIFY_TASK" = "Object" ]; then
+            echo "::error::verify-tasks shard must be a non-empty task string or an object with a non-empty task key" >&2
+            exit 1
+          fi
+          mise run "$VERIFY_TASK"
       # A generation larger than the volume still commits, but the next job
       # starts from an empty volume, so the job trims what it leaves behind.
       # The largest workspace here measured a 24.5 GB target/ and a 13 to 20 GB
