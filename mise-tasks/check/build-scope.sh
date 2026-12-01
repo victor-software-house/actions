@@ -93,8 +93,13 @@ run_case() {
   local name=$1 want_scope=$2 want_build=$3
   shift 3
   local out="$work/out.txt"
+  local log="$work/log.txt"
   : >"$out"
-  env "$@" GITHUB_OUTPUT="$out" BASE_SHA="$base" "$script" >/dev/null 2>&1
+  if ! env "$@" GITHUB_OUTPUT="$out" BASE_SHA="$base" "$script" >"$log" 2>&1; then
+    echo "✘ $name: build-scope exited non-zero" >&2
+    cat "$log" >&2
+    exit 1
+  fi
   local got_scope got_build
   got_scope=$(awk -F= '$1=="scope"{print $2}' "$out")
   got_build=$(awk -F= '$1=="build"{print $2}' "$out")
