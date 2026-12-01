@@ -43,7 +43,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 git clone --quiet --filter=blob:none "$src" "$work/template"
 copier=$(git -C "$work/template" show "$commit:mise.toml" | sed -n 's/^"pypi:copier" = "\(.*\)"$/\1/p')
-# The template's own questions say which list each piece belongs to.
+# The template's own questions show which list each piece belongs to.
 git -C "$work/template" show "$commit:copier.yml" >"$work/copier.yml"
 cp "$answers" "$work/answers.yml"
 for piece in "${on[@]}"; do
@@ -68,14 +68,13 @@ if ! git diff --check; then
   exit 1
 fi
 
-# A piece's tasks can declare tools the locks do not hold yet, which the
-# pre-push lock check and a locked install reject. Lock exactly the tools a
-# dry run lists: once in the default profiles .miserc.toml loads, which also
-# covers mise.lock in a repository with no profile file, then once per
-# mise.<profile>.toml, tracked or just rendered by copier and not ignored, as
-# the pre-push check runs, since a dry run sees only the locks of the profiles
-# MISE_ENV loads. The hooks profile's lock is never written, and mise.local.toml
-# is a machine's own. mise lock takes the platforms from lockfile_platforms.
+# A piece's tasks can declare tools missing from the locks.
+# The pre-push lock check and a locked install reject missing entries.
+# Lock only the tools `mise lock --dry-run --json` lists: first under the
+# default profiles in .miserc.toml, then once per mise.<profile>.toml.
+# Each profile file is tracked or rendered by copier and not ignored.
+# The hooks profile has no lockfile, and mise.local.toml stays local.
+# `mise lock` reads its target platforms from lockfile_platforms.
 lock_missing() {
   local pending missing
   pending=$("$@" mise lock --dry-run --json | yq -p json -o tsv '[.[].name] | unique')
