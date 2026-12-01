@@ -14,6 +14,7 @@ A repository picks the rules it runs.
 | `workflow_pins` | Every `uses:` names a full commit SHA and a version comment |
 | `workflow_mise_env` | Every step that runs mise loads the `ci` profile |
 | `workflow_scripts` | Every step runs one command, and its logic lives in a mise task or the tool |
+| `mise_task_layout` | Mise configs and tasks follow the unified layout with no nested `mise run/x/exec` or `&&` chains |
 
 ### workflow_drafts
 
@@ -97,6 +98,18 @@ A reusable workflow runs in the caller's checkout, so its own repository's mise 
 - A setting that must act before mise loads the caller's config is computed once in the first job and passed on the same way.
 
 A step that cannot be one command yet takes a step exception that names its job, its step and a reason.
+
+### mise_task_layout
+
+Checks `mise.toml`, `mise.*.toml`, `.config/mise/conf.d/*.toml`, `mise-tasks/**/*.toml`, and executable scripts under `mise-tasks/` with `conftest test --combine --namespace mise_task_layout`:
+
+- Executable scripts under `mise-tasks/` contain at least two command lines; shorter tasks live in `mise-tasks/<group>.toml` or `.config/mise/conf.d/<group>.toml`.
+- TOML `run` strings contain no multi-line inline scripts, shebangs, or `&&` chains.
+- TOML tasks and executable `mise-tasks/` scripts invoke no nested `mise run`, `mise x`, or `mise exec`; compose tasks with `depends` or structured `run = [{ task = "..." }]` steps, or mark an intentional probe script with `# allow-nested-mise`.
+- `.config/mise/conf.d/` uses grouped domain files (`lint.toml`, `hooks.toml`, `specs.toml`, `template.toml`) instead of flat prefixed files.
+- No `tools` declarations appear in `mise-tasks/` files or env-scoped `conf.d/*.<env>.toml` files.
+
+Run `policy/mise-scripts.sh` from the repository root to pass tracked executable scripts as YAML `--data`.
 
 ## Usage
 
