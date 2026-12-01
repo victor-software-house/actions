@@ -159,18 +159,32 @@ jobs:
           echo "build=$build" >>"$GITHUB_OUTPUT"
 
   build:
-    name: ${{ (matrix.task == 'verify' || matrix.task == 'docs') && 'Build and test' || format('Build and test ({0})', matrix.task) }}
+    name: >-
+      ${{ (matrix.task == 'verify' || matrix.task == 'docs')
+      && 'Build and test'
+      || format('Build and test ({0})', matrix.task) }}
     needs: changes
-    if: ${{ !cancelled() && !github.event.pull_request.draft && github.event_name != 'schedule' }}
+    if: >-
+      ${{ !cancelled()
+      && !github.event.pull_request.draft
+      && github.event_name != 'schedule' }}
     strategy:
       fail-fast: false
       matrix:
-        task: ${{ fromJSON(needs.changes.outputs.build == 'false' && '["docs"]' || inputs.verify-tasks) }}
+        task: >-
+          ${{ fromJSON(needs.changes.outputs.build == 'false'
+          && '["docs"]'
+          || inputs.verify-tasks) }}
     # Final labels come from the rendered caller. Only cache-write permission
     # depends on the event; a documentation-only change takes the light runner.
     # Only the first shard may commit a shared cache volume; parallel writers
     # of one tag overwrite each other (last write wins).
-    runs-on: ${{ needs.changes.outputs.build == 'false' && inputs.light-runner || fromJSON((matrix.task == fromJSON(inputs.verify-tasks)[0] && (github.event_name == 'merge_group' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))) && inputs.build-runner || inputs.read-only-runner) }}
+    runs-on: >-
+      ${{ needs.changes.outputs.build == 'false' && inputs.light-runner
+      || fromJSON((matrix.task == fromJSON(inputs.verify-tasks)[0]
+      && (github.event_name == 'merge_group'
+      || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
+      && inputs.build-runner || inputs.read-only-runner) }}
     # Every step carries its own limit, so the job is bounded by their sum.
     # A job limit cannot add the inputs' minutes to the fixed ones, since
     # expressions have no arithmetic, and one at the Verify limit cancelled
@@ -188,7 +202,12 @@ jobs:
     # cache key carries MISE_ENV, and MISE_LOCK_HASH covers every
     # mise.<profile>.lock, so this job's cache never mixes with the others'.
     env:
-      MISE_ENV: ${{ needs.changes.outputs.build != 'false' && inputs.test-profiles != '' && format('ci,{0}', inputs.test-profiles) || 'ci' }}
+      MISE_ENV: >-
+        ${{ needs.changes.outputs.build != 'false'
+        && inputs.test-profiles != ''
+        && format('ci,{0}', inputs.test-profiles)
+        || 'ci' }}
+      PRIMARY_SHARD: ${{ matrix.task == fromJSON(inputs.verify-tasks)[0] }}
     defaults:
       run:
         working-directory: ${{ inputs.working-directory }}
@@ -491,7 +510,11 @@ jobs:
       # earlier step passed, so a red run never trims the store a green run
       # would reuse; the target/ size limit applies to every run.
       - name: Trim the cache volume
-        if: ${{ !cancelled() && needs.changes.outputs.build != 'false' && inputs.cache-volume && matrix.task == fromJSON(inputs.verify-tasks)[0] }}
+        if: >-
+          ${{ !cancelled()
+          && needs.changes.outputs.build != 'false'
+          && inputs.cache-volume
+          && env.PRIMARY_SHARD == 'true' }}
         continue-on-error: true
         timeout-minutes: 3
         shell: bash
