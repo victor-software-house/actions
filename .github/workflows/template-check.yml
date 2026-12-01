@@ -29,7 +29,7 @@
 #           RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
 #           TEMPLATES_APP_PRIVATE_KEY: ${{ secrets.TEMPLATES_APP_PRIVATE_KEY }}
 #
-# The caller includes tasks/template.toml, whose template:check does the work,
+# The caller includes tasks/template-catalog, whose template:check does the work,
 # so a developer runs the same check with `mise run template:check`.
 #
 # Only an update pull request, one that changes .copier-answers.yml, fails on

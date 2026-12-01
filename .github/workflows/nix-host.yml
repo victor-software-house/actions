@@ -36,6 +36,10 @@ on:
         description: The flake attribute to build, such as .#nixosConfigurations.<host>.config.system.build.toplevel
         type: string
         required: true
+      install-nix:
+        description: Install Nix with cachix/install-nix-action; set false on runners with Nix preinstalled
+        type: boolean
+        default: true
       upload:
         description: Copy the closure to the cache after the build
         type: boolean
@@ -61,6 +65,9 @@ on:
         type: number
         default: 30
     secrets:
+      NIX_ACCESS_TOKEN:
+        description: Optional GitHub token passed to Nix via NIX_CONFIG access-tokens for private flake inputs
+        required: false
       NIX_CACHE_ACCESS_KEY_ID:
         description: The access key ID that writes to the cache; required when upload is true
         required: false
@@ -86,6 +93,8 @@ jobs:
     environment: ${{ inputs.environment }}
     permissions:
       contents: read
+    env:
+      CLICOLOR_FORCE: "1"
     steps:
       # Fails before the build when an upload cannot finish, so a merge queue
       # entry does not build for the whole timeout and then fail to upload.
@@ -108,11 +117,18 @@ jobs:
           if [ "$failed" = true ]; then
             exit 1
           fi
+      - name: Check the Nix inputs
+        if: ${{ !inputs.install-nix && (inputs.substituter != '' || inputs.trusted-public-key != '') }}
+        shell: bash
+        run: |
+          echo "::error::substituter and trusted-public-key apply only when install-nix is true."
+          exit 1
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install Nix
+        if: inputs.install-nix
         uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32.0.0
         with:
           extra_nix_config: |
@@ -120,21 +136,28 @@ jobs:
             max-jobs = auto
             ${{ inputs.substituter != '' && format('extra-substituters = {0}', inputs.substituter) || '' }}
             ${{ inputs.trusted-public-key != '' && format('extra-trusted-public-keys = {0}', inputs.trusted-public-key) || '' }}
-      - name: Check the flake
-        run: nix flake check -L
+      - name: Run flake checks
+        id: checks
+        shell: bash
+        env:
+          NIX_CONFIG: ${{ secrets.NIX_ACCESS_TOKEN != '' && format('access-tokens = github.com={0}', secrets.NIX_ACCESS_TOKEN) || '' }}
+        run: nix flake check
       - name: Build the system
+        id: build
+        shell: bash
         env:
           ATTRIBUTE: ${{ inputs.attribute }}
-        run: nix build -L "$ATTRIBUTE" --out-link result
-      # cache.nixos.org already serves most of a system's closure. One batched
-      # query lists the paths it lacks: nix path-info --json maps each
-      # path to its info, or to null when the store does not have it.
-      # Only the signing step reads the key, from a file only the runner
-      # user can read that the trap removes, and only the copy gets the
-      # credentials. The copy is not recursive: it
-      # skips references that cache.nixos.org serves, which clients fetch there.
+          NIX_CONFIG: ${{ secrets.NIX_ACCESS_TOKEN != '' && format('access-tokens = github.com={0}', secrets.NIX_ACCESS_TOKEN) || '' }}
+        run: |
+          out=$(nix build "$ATTRIBUTE" --out-link result --print-out-paths)
+          echo "out_path=$out" >>"$GITHUB_OUTPUT"
+          echo "Built system closure: $out"
+      # cache.nixos.org already serves most of a system's closure. Only the
+      # signing step reads the key, from a file only the runner user can read
+      # that the trap removes, and only the copy gets the credentials.
       - name: Upload the closure
         if: inputs.upload
+        id: upload
         shell: bash
         env:
           CACHE_STORE: ${{ inputs.cache-store }}
@@ -155,3 +178,33 @@ jobs:
             nix copy --to "$CACHE_STORE" ./result
           closure_paths=$(nix path-info -r ./result | wc -l)
           echo "The cache has the closure of $closure_paths paths."
+      - name: Write summary
+        if: always()
+        shell: bash
+        env:
+          CHECKS_OUTCOME: ${{ steps.checks.outcome }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+          OUT_PATH: ${{ steps.build.outputs.out_path }}
+        run: |
+          mark() {
+            case "${1:-}" in
+              success) printf '✔ pass' ;;
+              failure) printf '✘ fail' ;;
+              skipped) printf '· skip' ;;
+              *) printf '%s' "${1:-unknown}" ;;
+            esac
+          }
+          {
+            echo "## Nix host build"
+            echo ""
+            echo "| Step | Status |"
+            echo "|:--|:--|"
+            printf '| Flake checks | %s |\n' "$(mark "$CHECKS_OUTCOME")"
+            printf '| Build system | %s |\n' "$(mark "$BUILD_OUTCOME")"
+            printf '| Upload closure | %s |\n' "$(mark "$UPLOAD_OUTCOME")"
+            if [ -n "${OUT_PATH:-}" ]; then
+              echo ""
+              echo "Closure: \`$OUT_PATH\`"
+            fi
+          } >>"$GITHUB_STEP_SUMMARY"
