@@ -24,8 +24,6 @@ const publicRun = process.env.RENOVATE_VISIBILITY === 'public';
 
 module.exports = {
   platform: 'github',
-  username: 'vsh-renovate[bot]',
-  gitAuthor: 'vsh-renovate[bot] <359714882+vsh-renovate[bot]@users.noreply.github.com>',
   onboarding: false,
   // Tools come from mise on the runner (mise.toml beside this file).
   binarySource: 'global',
@@ -36,6 +34,7 @@ module.exports = {
   requireConfig: 'optional',
   extends: [
     'config:recommended',
+    ':disableDependencyDashboard',
     ':timezone(America/Sao_Paulo)',
     'customManagers:githubActionsVersions',
   ],
@@ -47,7 +46,7 @@ module.exports = {
   draftPR: true,
   automerge: false,
   platformAutomerge: false,
-  dependencyDashboard: false,
+  dependencyDashboard: { enabled: false },
   packageRules: [
     { matchManagers: ['github-actions'], groupName: 'GitHub Actions' },
     { matchManagers: ['mise'], groupName: 'mise tools' },

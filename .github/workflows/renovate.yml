@@ -204,6 +204,19 @@ jobs:
           # The workflows permission has no read level, so a dry run requests none.
           permission-workflows: ${{ !inputs.dry-run && 'write' || '' }}
 
+      # Derive the GitHub App bot login and noreply git author from the minted
+      # token's app-slug instead of hardcoding any bot identity in config.js.
+      - name: Resolve App bot identity
+        id: app-identity
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: |
+          login="${APP_SLUG}[bot]"
+          user_id="$(gh api "users/${login}" --jq '.id')"
+          printf 'username=%s\n' "${login}" >> "$GITHUB_OUTPUT"
+          printf 'git-author=%s <%s+%s@users.noreply.github.com>\n' "${login}" "${user_id}" "${login}" >> "$GITHUB_OUTPUT"
+
       # Renovate looks up GitHub sources with this read-only token, such as
       # the Copier templates, a private repository. It reaches every
       # repository the App is installed on, so the App's installation sets
@@ -249,6 +262,8 @@ jobs:
         env:
           RENOVATE_TOKEN: ${{ steps.app-token.outputs.token }}
           RENOVATE_LOOKUP_TOKEN: ${{ steps.lookup-token.outputs.token }}
+          RENOVATE_USERNAME: ${{ steps.app-identity.outputs.username }}
+          RENOVATE_GIT_AUTHOR: ${{ steps.app-identity.outputs.git-author }}
           RENOVATE_CONFIG_FILE: config.js
           RENOVATE_REPOSITORIES: ${{ matrix.repositories }}
           RENOVATE_VISIBILITY: ${{ inputs.visibility }}
