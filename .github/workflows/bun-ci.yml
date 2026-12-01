@@ -20,6 +20,10 @@ on:
         description: Cancels a hung Verify step
         type: number
         default: 8
+      verify-tasks:
+        description: JSON array of mise task shards to run in parallel in the build matrix; each entry is a task string or a {name, task, runner} object
+        type: string
+        default: '["verify"]'
       build-runner:
         description: JSON array of final build runner labels
         type: string
@@ -85,12 +89,26 @@ jobs:
           bun: true
 
   build:
-    name: Build and test
+    name: >-
+      ${{ matrix.task.name
+      || ((matrix.task == 'verify' || matrix.task == 'light') && 'Build and test')
+      || matrix.task }}
     needs: changes
     if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        task: >-
+          ${{ fromJSON(needs.changes.outputs.build == 'false'
+          && '["light"]'
+          || inputs.verify-tasks) }}
     # Final labels come from the rendered caller; documentation-only and pure
-    # version-bump changes take the light runner.
-    runs-on: ${{ needs.changes.outputs.build == 'false' && inputs.light-runner || fromJSON(inputs.build-runner) }}
+    # version-bump changes take the light runner. A shard object may override
+    # runner for OS- or architecture-specific tasks.
+    runs-on: >-
+      ${{ needs.changes.outputs.build == 'false' && inputs.light-runner
+      || matrix.task.runner
+      || fromJSON(inputs.build-runner) }}
     permissions:
       contents: read
       # A check:versions task reads a pull request that changes a manifest
@@ -183,10 +201,17 @@ jobs:
         timeout-minutes: ${{ inputs.timeout-minutes }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: mise run verify
+          VERIFY_TASK: ${{ matrix.task.task || matrix.task }}
+        run: |
+          if [ -z "$VERIFY_TASK" ] || [ "$VERIFY_TASK" = "Object" ]; then
+            echo "::error::verify-tasks shard must be a non-empty task string or an object with a non-empty task key" >&2
+            exit 1
+          fi
+          mise run "$VERIFY_TASK"
       - name: Save the Bun package cache
         if: >-
           needs.changes.outputs.build != 'false' && steps.bun-cache.outputs.cache-hit != 'true'
+          && (toJSON(matrix.task) == toJSON(fromJSON(inputs.verify-tasks)[0]) || matrix.task.runner != null)
           && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push'
           && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
         continue-on-error: true

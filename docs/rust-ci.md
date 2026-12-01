@@ -82,7 +82,8 @@ It runs `mise run verify` with `MISE_ENV=ci`, and git's first branch set to `mai
 ### Verify shards
 
 `verify-tasks` takes a JSON array of shard entries and defaults to `["verify"]`.
-Each entry is a mise task name (`"verify:lint"`) or a `{name, task}` object with a required non-empty `task` key (`{"name": "Lint", "task": "verify:lint"}`).
+Each entry is a mise task name (`"verify:lint"`) or a `{name, task, runner}` object with a required non-empty `task` key (`{"name": "Lint", "task": "verify:lint"}`).
+An optional `runner` overrides the build runner for OS- or architecture-specific shards.
 
 The build job runs every entry as a parallel matrix shard with `fail-fast: false`.
 A shard displays its `name` when set, `Build and test` for unsharded `verify` or `docs`, or the task name otherwise.
