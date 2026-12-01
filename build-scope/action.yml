@@ -1,8 +1,7 @@
 name: build-scope
 description: >-
-  Decide whether a pull request or merge group changes anything the build
-  reads: a path outside the documentation, or a documentation file that a Go
-  or Swift source reads
+  Classify a pull request or merge group as docs, version, or code so
+  documentation-only and pure version-bump changes skip redundant builds
 author: victor-software-house
 
 inputs:
@@ -16,10 +15,28 @@ inputs:
       "true" makes a documentation file a build input when a Swift source
       names its path
     default: "false"
+  rust:
+    description: >-
+      "true" makes a documentation file a build input when a Rust source
+      names its path
+    default: "false"
+  bun:
+    description: >-
+      "true" makes a documentation file a build input when a TypeScript or
+      JavaScript source names its path
+    default: "false"
+  published:
+    description: >-
+      "true" with rust keeps packaged documentation files (such as README.md,
+      THIRD-PARTY-NOTICES.md, or files named in Cargo.toml) as code inputs
+    default: "false"
 
 outputs:
+  scope:
+    description: '"docs", "version", or "code"'
+    value: ${{ steps.scope.outputs.scope }}
   build:
-    description: '"true" when the build reads a changed path, else "false"'
+    description: '"true" when scope is "code", else "false"'
     value: ${{ steps.scope.outputs.build }}
 
 runs:
@@ -27,10 +44,14 @@ runs:
   steps:
     # Documentation is the root's Markdown files, docs/, openspec/, the ledger
     # and the changeset fragments.
+    # Version metadata is consumed fragments, changelogs, manifests and locks,
+    # whose diffs build-scope.sh verifies contain only local version bumps.
     - name: Detect changed paths
       id: filter
+      if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
       uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
       with:
+        base: ${{ github.event.merge_group.base_sha }}
         list-files: json
         filters: |
           all:
@@ -41,13 +62,36 @@ runs:
             - 'openspec/**'
             - 'tasks.yaml'
             - '.changeset/*.md'
-    - name: Decide whether to build
+          version:
+            - '.changeset/*.md'
+            - 'CHANGELOG.md'
+            - '**/CHANGELOG.md'
+            - 'Cargo.toml'
+            - '**/Cargo.toml'
+            - 'Cargo.lock'
+            - '**/Cargo.lock'
+            - 'package.json'
+            - '**/package.json'
+            - 'bun.lock'
+    - name: Classify changed scope
       id: scope
       shell: bash
       env:
+        EVENT_NAME: ${{ github.event_name }}
+        BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        IS_VERSION_PR: >-
+          ${{ github.event_name == 'pull_request'
+          && github.event.pull_request.head.repo.full_name == github.repository
+          && github.head_ref == format('verctl/release/{0}', github.base_ref)
+          && github.base_ref == github.event.repository.default_branch }}
         ALL: ${{ steps.filter.outputs.all_count }}
         DOCS: ${{ steps.filter.outputs.docs_count }}
         DOCS_FILES: ${{ steps.filter.outputs.docs_files }}
+        VERSION: ${{ steps.filter.outputs.version_count }}
+        VERSION_FILES: ${{ steps.filter.outputs.version_files }}
         GO: ${{ inputs.go }}
         SWIFT: ${{ inputs.swift }}
+        RUST: ${{ inputs.rust }}
+        BUN: ${{ inputs.bun }}
+        PUBLISHED: ${{ inputs.published }}
       run: '"$GITHUB_ACTION_PATH/build-scope.sh"'
