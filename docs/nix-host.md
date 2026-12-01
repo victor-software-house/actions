@@ -1,7 +1,7 @@
 # Nix host
 
 `.github/workflows/nix-host.yml` builds one NixOS system behind one `Build` job.
-It evaluates the flake (`nix flake check --no-build`), runs `nix flake check`, builds `<attribute>` (`nix build <attribute> --out-link result`), and writes a Markdown step summary on a native runner.
+It runs `nix flake check`, builds `<attribute>` (`nix build <attribute> --out-link result`), and writes a Markdown step summary on a native runner.
 When `upload` is set, it then uploads the built system's closure to the host's own Nix cache.
 
 ## Caller
@@ -46,7 +46,7 @@ jobs:
 |:--|:--|:--|
 | `runner` | `["ubuntu-26.04-arm"]` | JSON array of final runner labels for the build |
 | `attribute` | required | The flake attribute to build |
-| `install-nix` | `true` | Install Nix with `cachix/install-nix-action`; set `false` on runners with Nix preinstalled |
+| `install-nix` | `true` | Install Nix with `cachix/install-nix-action`; set `false` on runners with Nix preinstalled (refuses `substituter` or `trusted-public-key` when `false`) |
 | `upload` | `false` | Copy the closure to the cache after the build |
 | `cache-store` | empty | The cache's `s3://` store URL, with its endpoint and region as query parameters and no credentials; required when `upload` is true |
 | `substituter` | empty | The cache's read URL; empty adds no substituter |

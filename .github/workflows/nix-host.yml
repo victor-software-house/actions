@@ -117,6 +117,12 @@ jobs:
           if [ "$failed" = true ]; then
             exit 1
           fi
+      - name: Check the Nix inputs
+        if: ${{ !inputs.install-nix && (inputs.substituter != '' || inputs.trusted-public-key != '') }}
+        shell: bash
+        run: |
+          echo "::error::substituter and trusted-public-key apply only when install-nix is true."
+          exit 1
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -130,12 +136,6 @@ jobs:
             max-jobs = auto
             ${{ inputs.substituter != '' && format('extra-substituters = {0}', inputs.substituter) || '' }}
             ${{ inputs.trusted-public-key != '' && format('extra-trusted-public-keys = {0}', inputs.trusted-public-key) || '' }}
-      - name: Evaluate flake outputs
-        id: eval
-        shell: bash
-        env:
-          NIX_CONFIG: ${{ secrets.NIX_ACCESS_TOKEN != '' && format('access-tokens = github.com={0}', secrets.NIX_ACCESS_TOKEN) || '' }}
-        run: nix flake check --no-build
       - name: Run flake checks
         id: checks
         shell: bash
@@ -182,7 +182,6 @@ jobs:
         if: always()
         shell: bash
         env:
-          EVAL_OUTCOME: ${{ steps.eval.outcome }}
           CHECKS_OUTCOME: ${{ steps.checks.outcome }}
           BUILD_OUTCOME: ${{ steps.build.outcome }}
           UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
@@ -201,7 +200,6 @@ jobs:
             echo ""
             echo "| Step | Status |"
             echo "|:--|:--|"
-            printf '| Evaluate flake | %s |\n' "$(mark "$EVAL_OUTCOME")"
             printf '| Flake checks | %s |\n' "$(mark "$CHECKS_OUTCOME")"
             printf '| Build system | %s |\n' "$(mark "$BUILD_OUTCOME")"
             printf '| Upload closure | %s |\n' "$(mark "$UPLOAD_OUTCOME")"
