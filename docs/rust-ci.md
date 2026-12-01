@@ -27,9 +27,9 @@ A reusable workflow gets no permission its caller withholds:
 
 - `Changes` and `Static checks` read the pull request.
 - `Verify` reads the run and its newer runs, with `actions: read`.
-- The jobs that install tools need `id-token: write`, which the mise action exchanges for its session token.
+- The jobs that install tools or use the remote build cache need `id-token: write`, which the mise and mbx-cache actions exchange for short-lived credentials.
 
-The caller passes the organization secrets `RELEASE_MIRROR_URL` and `RELEASE_MIRROR_CI_KEY`, so those jobs download through the release mirror with a session token.
+The caller passes the organization secrets `RELEASE_MIRROR_URL` and `RELEASE_MIRROR_CI_KEY`, so those jobs download tools through the release mirror and reach the remote mbx cache.
 
 GitHub refuses to start the workflow when the caller withholds one of them.
 So a caller grants `actions: read` and `id-token: write` in the same change that moves its pin to a commit whose jobs need them.
@@ -73,7 +73,7 @@ Choices at run time follow only the event or the changed files, such as read-onl
 ## The build
 
 `Build and test` checks out the repository with its submodules.
-It installs the locked tools with the [mise action](../mise/README.md) and restores mbx's compiled objects.
+It installs the locked tools with the [mise action](../mise/README.md) and configures mbx's remote cache with the [mbx-cache action](../mbx-cache/README.md).
 It runs `mise run verify` with `MISE_ENV=ci`, and git's first branch set to `main`.
 
 ### Test profiles
@@ -91,14 +91,10 @@ So the build job's cache contains the profile's tools, and no other job restores
 ### Time limits
 
 Each step has its own time limit, and the job has none, so the job ends within their sum.
-The mbx step's 7 minutes apply to the restore and to the export separately.
-A failed or timed-out export leaves the job green.
-The export removes the Cargo target first, after every step that reads it.
 
 ## Caches
 
 A cache step that fails does not fail the job, since the result comes from the build and tests.
-One example is a save refused because the commit's key is already reserved on a re-run.
 Only the build job writes the build cache.
 
 ### Namespace cache volume
@@ -124,9 +120,11 @@ So `Publish checks` mounts the volume read-only.
 
 ### GitHub-hosted runners
 
-The job restores the mise install cache and mbx's objects from the GitHub Actions cache instead.
-`Publish checks` saves under its own key suffix.
-A push to the default branch always builds, so the mbx cache saved from it stays current.
+The job restores the mise install cache from GitHub Actions and configures mbx with the [mbx-cache action](../mbx-cache/README.md) against the organization's remote R2 cache.
+Only pushes to the default branch receive read-write credentials; pull requests, merge groups, and `workflow_dispatch` runs receive read-only credentials.
+Callers that want warm remote reads must trigger this workflow on pushes to the default branch.
+`Publish checks` sets `MBX_REMOTE_MODE=read-only` on its build steps so it never writes to the remote cache.
+Without `RELEASE_MIRROR_URL` or an OIDC token, mbx falls back to its local store.
 
 ## Test selection
 

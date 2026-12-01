@@ -62,17 +62,18 @@ on:
         default: ""
     secrets:
       RELEASE_MIRROR_URL:
-        description: The release mirror's address; without it, tools download from GitHub
+        description: The release mirror's address; without it, tools download from GitHub and mbx builds locally
         required: false
       RELEASE_MIRROR_CI_KEY:
         description: The key in the user name of a CI job's mirror login; it passes the mirror's edge rule and opens nothing alone
         required: false
 
 # The caller passes the organization secrets RELEASE_MIRROR_URL and
-# RELEASE_MIRROR_CI_KEY, and the jobs that install tools download through
-# the release mirror. `id-token: write` is a caller contract: the mise action
-# exchanges the job's OIDC token for a session token, and GitHub refuses to
-# start a called workflow whose job requests a permission its caller withholds.
+# RELEASE_MIRROR_CI_KEY, so jobs download tools through the release mirror
+# and exchange their OIDC token for repository-scoped R2 cache credentials.
+# `id-token: write` is a caller contract: both the mise and mbx-cache actions
+# request an OIDC token, and GitHub refuses to start a called workflow whose
+# job requests a permission its caller withholds.
 permissions:
   contents: read
 
@@ -86,9 +87,8 @@ env:
   MISE_ENV: ci
   # mbx's automatic GC runs when each session ends. On Namespace the first
   # session to finish evicted about 10 of the 13 GiB it restored, so later
-  # tasks of the same run missed. Collection runs once, after the build: the
-  # GitHub cache is saved after Verify, and a cache volume is trimmed by its
-  # own step at the end of the job.
+  # tasks of the same run missed. Collection runs once, after the build, in a
+  # cache volume's own trim step at the end of the job.
   MBX_GC_AUTO: "0"
 
 jobs:
@@ -365,44 +365,23 @@ jobs:
           for task in "${tasks[@]}"; do
             mise run "$task"
           done
-      # The objects payload carries mbx's compiled actions, whatever Cargo's
-      # target layout; a restored target tree still recompiled most of the
-      # clippy, doc-test, and cargo-semver-checks work.
+      # The remote cache stores mbx's compiled objects in R2 under this
+      # repository's prefix, with short-lived credentials the release mirror
+      # signs for the job's OIDC token. Only pushes to the default branch write;
+      # every other event reads. Without an endpoint or an OIDC token, mbx
+      # builds with its local store only.
       #
       # The cache only speeds the job up, so its result never decides the
-      # job's. continue-on-error also covers the step's post action, which
-      # saves the cache: the key is per commit, so a re-run of a cancelled or
-      # finished run is refused with "Unable to reserve cache". The VSH fork
-      # of jdx/mr-boxington-action reports that refusal as a skipped save;
-      # upstream v1.7.4 misses the workflow warning @actions/cache 6.3 prints
-      # and reports a failure. A failed step still shows its error annotation.
-      #
-      # The runner applies the step's limit to the restore and to the post
-      # action's export separately, and a timed-out stage fails under
-      # continue-on-error like any other error. Measured 2026-10-22: the
-      # slowest stage is ctl-core's export, 309 s; a's restore takes up to
-      # 80 s and its export 80 s.
-      #
-      # The post action runs after every step that reads target/, so it
-      # removes the Cargo target before exporting. With it kept, a's 24.5 GB
-      # target left 15.8 GB free, and the 20 GB export failed with ENOSPC.
+      # job's.
       - name: Cache builds with mbx
         if: needs.changes.outputs.build != 'false' && !inputs.cache-volume
         continue-on-error: true
-        timeout-minutes: 7
-        uses: victor-software-house/mr-boxington-action@535e3459742146fa60f90ac2752e9e524c92e0f7 # v1.7.4-vsh.1
+        timeout-minutes: 3
+        uses: victor-software-house/actions/mbx-cache@d8af44646aff824db77d455f4fc05e0d6d6c6b97 # main, 2026-11-30
         with:
-          working-directory: ${{ inputs.working-directory }}
-          github-cache-mode: objects
-          isolate-objects-cache: true
-          # mbx saves on a push to the default branch and, with this, on a
-          # workflow_dispatch run, which only a user with write access can
-          # start. A caller that lands through a merge queue has no push run,
-          # so its daily refresh dispatches CI on the default branch to keep
-          # the cache pull requests restore from current; a schedule run
-          # saves nothing.
-          save-on-workflow-dispatch: true
-          clean-target-before-export: true
+          endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
+          key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
+          ttl-minutes: 120
       # On a cache volume mbx's store is already in place: the local backend
       # only sets mbx up, with no restore or export.
       - name: Cache builds with mbx on the volume
@@ -603,8 +582,8 @@ jobs:
   # instead of after it. The job never writes the build cache. On a Namespace
   # runner it mounts the volume read-only on every event, because parallel
   # jobs that commit one tag overwrite each other (last write wins, no merge).
-  # On a GitHub-hosted runner it saves under its own key suffix, so it never
-  # races the build job for one key.
+  # Without a cache volume it forces MBX_REMOTE_MODE=read-only on its build
+  # steps, so only the build job uploads to the remote cache.
   publish:
     name: Publish checks
     needs: changes
@@ -640,20 +619,17 @@ jobs:
       - *install-toolchain
       - *remove-partial-toolchains
       - *install-toolchain-retry
-      # Restores the newest objects under the shared prefix, the build job's
-      # included, and saves its own entry from the default branch.
+      # Configures mbx against the repository's remote cache; Semver and
+      # Package force MBX_REMOTE_MODE=read-only so this job never writes.
       - name: Cache builds with mbx
         if: ${{ !inputs.cache-volume }}
         continue-on-error: true
-        timeout-minutes: 7
-        uses: victor-software-house/mr-boxington-action@535e3459742146fa60f90ac2752e9e524c92e0f7 # v1.7.4-vsh.1
+        timeout-minutes: 3
+        uses: victor-software-house/actions/mbx-cache@d8af44646aff824db77d455f4fc05e0d6d6c6b97 # main, 2026-11-30
         with:
-          working-directory: ${{ inputs.working-directory }}
-          github-cache-mode: objects
-          isolate-objects-cache: true
-          cache-key-suffix: publish
-          save-on-workflow-dispatch: true
-          clean-target-before-export: true
+          endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
+          key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
+          ttl-minutes: 120
       - name: Cache builds with mbx on the volume
         if: inputs.cache-volume
         continue-on-error: true
@@ -665,11 +641,15 @@ jobs:
       # Compares the public API with the last release on crates.io.
       - name: Semver
         timeout-minutes: ${{ inputs.timeout-minutes }}
+        env:
+          MBX_REMOTE_MODE: read-only
         run: mise run semver
       # --workspace packages every member of a workspace, and the one package
       # of a single crate.
       - name: Package
         timeout-minutes: ${{ inputs.timeout-minutes }}
+        env:
+          MBX_REMOTE_MODE: read-only
         run: mise x -- cargo package --locked --all-features --workspace
 
   # The release freeze: check:registry fails while the default branch has a
