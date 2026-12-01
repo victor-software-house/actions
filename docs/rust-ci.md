@@ -156,19 +156,20 @@ The catalog's `cargo test` ignores it and runs everything.
 The whole workspace still builds.
 Building fewer packages would resolve features per package, and rebuild dependencies the full build already has.
 
-## Documentation-only changes
+## Scope classification
 
-A pull request that changes only documentation builds nothing.
-A `Changes` job on a light runner reads the changed paths with [dorny/paths-filter](https://github.com/dorny/paths-filter).
+`Changes` runs the shared [build-scope](../build-scope/README.md) action on pull requests and merge groups, classifying each diff as `docs`, `version`, or `code`.
 
-- Documentation is the root's Markdown files, `docs/` and `openspec/`.
-- A file a Rust source names by its repository path is not documentation, such as a test input or an `include_str!` target.
-  The name counts alone or at the end of a relative path.
-- For such a pull request, the build job runs on a light runner and installs the tools without Rust.
-  It runs whichever of `lint:md`, `lint:typos` and `specs` the repository defines.
-- With `semver`, every pull request builds: `cargo package` ships documentation files, and the `Package` step checks it.
+- **`docs`**: every changed path is documentation (`*.md`, `docs/`, `openspec/`, `tasks.yaml`, `.changeset/*.md`) that no Rust source or published `Cargo.toml` reads.
+  For published crates (`semver: true`), packaged documentation (`README.md`, `THIRD-PARTY-NOTICES.md`, `CHANGELOG.md`, and files named in `Cargo.toml`) stays `code`.
+  `Build and test` runs a single light job without Rust for `lint:md`, `lint:typos`, `lint:prose`, and `specs`.
+  `Static checks` and `Publish checks` are skipped; `Release freeze` still runs.
+- **`version`**: a pure `verctl` Version PR (or matching merge group) touching only `.changeset/*.md`, `CHANGELOG.md`, and local version fields in `Cargo.toml` and `Cargo.lock`.
+  `Build and test` is skipped.
+  `Static checks` (including `check:versions` and advisories), `Publish checks` (`semver` and `cargo package`), and `Release freeze` still run.
+- **`code`**: everything else runs all configured jobs and `verify-tasks` shards.
 
-The `Verify` check reports a result either way.
+The `Verify` check reports a result in all three modes.
 
 ## Inputs
 
