@@ -35,7 +35,7 @@ runs:
     # The job proves its identity with an OIDC token for the route's own URL,
     # sent as the password of the ci.<key> login so the mirror's edge rule
     # admits it. The Worker answers credentials for this repository's prefix,
-    # read-write only on a push to the default branch. Every value of the
+    # read-write only on a default-branch push or merge_group run. Every value of the
     # answer is masked before anything prints, and curl reads each credential
     # from its config on stdin, so none appears in a process's arguments.
     # Without an OIDC token, an endpoint or an answer, mbx builds locally.

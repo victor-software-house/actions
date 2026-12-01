@@ -21,7 +21,7 @@ steps:
 1. It requests the job's OIDC token for `<endpoint>/mbx/credentials` and posts it there.
    With `key`, it sends the token as the password of the user name `ci.<key>`, which the mirror's edge rule admits.
 2. The mirror answers credentials for the repository's own prefix in the bucket.
-   They are read-write only on a push to the default branch, and read-only on every other event.
+   They are read-write only on a default-branch `push` or `merge_group` run, and read-only on every other event.
 3. The action masks every value of the answer, then exports `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` and the `MBX_REMOTE_*` settings for later steps.
 4. It runs mr-boxington-action with `backend: remote`, which keeps those settings and runs `mbx doctor`.
 
