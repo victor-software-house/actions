@@ -84,9 +84,12 @@ test_denies_nested_mise_run_in_toml_but_allows_structured_task_step if {
 			"short_flag": {"run": "mise -q run check"},
 			"short_flag_arg": {"run": "mise -E ci r check"},
 			"backtick": {"run": "echo `mise x -- tool`"},
+			"quoted_sh": {"run": "sh -c \"mise run check\""},
+			"single_quoted_sh": {"run": "sh -c 'mise x -- tool'"},
+			"brace_group": {"run": "{ mise run check; }"},
 		}},
 	}] with data.mise_scripts as {}
-	count(bad) == 5
+	count(bad) == 8
 
 	good := deny with input as [{
 		"path": "mise.toml",
