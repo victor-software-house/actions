@@ -110,7 +110,7 @@ The workflow refuses a run that lacks this configuration.
 - The job runs with a cache volume tagged `rust-<repository>`, sized by `cache-size`.
 - The volume keeps mise's installs, rustup's toolchains, Cargo's home, `target/` and mbx's store.
 - The job commits the volume when it exits cleanly, and the next job forks the newest commit.
-- Only a merge queue run, or a push, dispatch or schedule run on the default branch, commits the volume.
+- Only a merge queue run, or a push or dispatch run on the default branch, commits the volume.
   So only reviewed code writes the toolchains and the store every later build runs.
 - A pull request, or a run on another branch, reads the volume and never commits it.
 - A last step keeps the volume under its size.
