@@ -95,6 +95,7 @@ Each step has its own time limit, and the job has none, so the job ends within t
 ## Caches
 
 A cache step that fails does not fail the job, since the result comes from the build and tests.
+Only the build job writes the build cache.
 
 ### Namespace cache volume
 
@@ -120,7 +121,9 @@ So `Publish checks` mounts the volume read-only.
 ### GitHub-hosted runners
 
 The job restores the mise install cache from GitHub Actions and configures mbx with the [mbx-cache action](../mbx-cache/README.md) against the organization's remote R2 cache.
-Only pushes to the default branch receive read-write credentials; pull requests and other events receive read-only credentials.
+Only pushes to the default branch receive read-write credentials; pull requests, merge groups, and `workflow_dispatch` runs receive read-only credentials.
+Callers that want warm remote reads must trigger this workflow on pushes to the default branch.
+`Publish checks` sets `MBX_REMOTE_MODE=read-only` on its build steps so it never writes to the remote cache.
 Without `RELEASE_MIRROR_URL` or an OIDC token, mbx falls back to its local store.
 
 ## Test selection

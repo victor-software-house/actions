@@ -582,8 +582,8 @@ jobs:
   # instead of after it. The job never writes the build cache. On a Namespace
   # runner it mounts the volume read-only on every event, because parallel
   # jobs that commit one tag overwrite each other (last write wins, no merge).
-  # On a GitHub-hosted runner it saves under its own key suffix, so it never
-  # races the build job for one key.
+  # Without a cache volume it forces MBX_REMOTE_MODE=read-only on its build
+  # steps, so only the build job uploads to the remote cache.
   publish:
     name: Publish checks
     needs: changes
@@ -619,7 +619,8 @@ jobs:
       - *install-toolchain
       - *remove-partial-toolchains
       - *install-toolchain-retry
-      # Reads the repository's remote cache; only default-branch pushes write.
+      # Configures mbx against the repository's remote cache; Semver and
+      # Package force MBX_REMOTE_MODE=read-only so this job never writes.
       - name: Cache builds with mbx
         if: ${{ !inputs.cache-volume }}
         continue-on-error: true
@@ -640,11 +641,15 @@ jobs:
       # Compares the public API with the last release on crates.io.
       - name: Semver
         timeout-minutes: ${{ inputs.timeout-minutes }}
+        env:
+          MBX_REMOTE_MODE: read-only
         run: mise run semver
       # --workspace packages every member of a workspace, and the one package
       # of a single crate.
       - name: Package
         timeout-minutes: ${{ inputs.timeout-minutes }}
+        env:
+          MBX_REMOTE_MODE: read-only
         run: mise x -- cargo package --locked --all-features --workspace
 
   # The release freeze: check:registry fails while the default branch has a
