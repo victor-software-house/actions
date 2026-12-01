@@ -464,8 +464,15 @@ jobs:
         timeout-minutes: ${{ inputs.timeout-minutes }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          VERIFY_TASK: ${{ matrix.task.task || matrix.task }}
-        run: mise run "$VERIFY_TASK"
+          SHARD_ENTRY: ${{ toJSON(matrix.task) }}
+        shell: bash
+        run: |
+          task=$(jq -er '
+            if type == "string" and length > 0 then .
+            elif type == "object" and (.task | type == "string" and length > 0) then .task
+            else error("verify-tasks shard must be a non-empty task string or an object with a non-empty task key")
+            end' <<<"$SHARD_ENTRY")
+          mise run "$task"
       # A generation larger than the volume still commits, but the next job
       # starts from an empty volume, so the job trims what it leaves behind.
       # The largest workspace here measured a 24.5 GB target/ and a 13 to 20 GB
