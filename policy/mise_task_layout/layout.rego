@@ -18,7 +18,7 @@ import rego.v1
 
 flat_prefixes := ["lint-", "hooks-", "specs-", "template-"]
 
-nested_mise_pattern := `(?:^|[\s;|&(^])mise(?:\s+-C\s+\S+|\s+--\S+(?:\s+\S+)?)*\s+(?:run|x|exec)(?:\s|$)`
+nested_mise_pattern := "(?:^|[\\s;|&(^`])mise(?:\\s+-[A-Za-z]+(?:\\s+\\S+)?|\\s+--\\S+(?:\\s+\\S+)?)*\\s+(?:run|r|x|exec)(?:\\s|$)"
 
 chain_pattern := `(?:^|[^&])&&(?:[^&]|$)`
 

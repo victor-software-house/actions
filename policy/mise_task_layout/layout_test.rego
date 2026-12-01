@@ -80,16 +80,19 @@ test_denies_nested_mise_run_in_toml_but_allows_structured_task_step if {
 		"path": "mise.toml",
 		"contents": {"tasks": {
 			"check:registry": {"run": "mise run ver check registry"},
+			"alias": {"run": "mise r check"},
+			"short_flag": {"run": "mise -q run check"},
+			"short_flag_arg": {"run": "mise -E ci r check"},
+			"backtick": {"run": "echo `mise x -- tool`"},
 		}},
 	}] with data.mise_scripts as {}
-	count(bad) == 1
-	some msg in bad
-	contains(msg, "nested mise run/x/exec")
+	count(bad) == 5
 
 	good := deny with input as [{
 		"path": "mise.toml",
 		"contents": {"tasks": {
 			"check:registry": {"run": [{"task": "ver check registry"}]},
+			"lock": {"run": "mise lock --platform linux-x64"},
 		}},
 	}] with data.mise_scripts as {}
 	count(good) == 0

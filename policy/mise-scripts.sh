@@ -6,7 +6,7 @@
 # with explicit indentation so no line can close the block early.
 set -eu
 if [ "$#" -eq 0 ]; then
-  scripts=$(git ls-files -s -- mise-tasks | awk '$1 == "100755" && $4 !~ /\.toml$/ { print $4 }')
+  scripts=$(git -c core.quotePath=false ls-files -s -- mise-tasks | awk -F '\t' '$1 ~ /^100755 / && $2 !~ /\.toml$/ { print $2 }')
   if [ -z "$scripts" ]; then
     printf 'mise_scripts: {}\n'
     exit 0
