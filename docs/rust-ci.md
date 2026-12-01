@@ -45,8 +45,8 @@ The jobs run in parallel after `Changes`:
 
 | Job | Runner | Runs |
 |:--|:--|:--|
-| `Build and test` | `build-runner` or `read-only-runner`; light for documentation-only changes | `mise run verify` |
-| `Static checks` | `light-runner` | The configured static checks, then advisories |
+| `Build and test` | `build-runner` or `read-only-runner`; light for documentation-only changes | `mise run verify`, or each task in `verify-tasks` as parallel matrix shards |
+| `Static checks` | `light-runner` | `mise run verify:static` when defined, else the configured static checks, then advisories |
 | `Publish checks` | `read-only-runner` | With `semver`: the API and package checks |
 | `Verify` | `light-runner` | Reports the result of the jobs above |
 
@@ -78,6 +78,18 @@ Choices at run time follow only the event or the changed files, such as read-onl
 `Build and test` checks out the repository with its submodules.
 It installs the locked tools with the [mise action](../mise/README.md) and configures mbx's remote cache with the [mbx-cache action](../mbx-cache/README.md).
 It runs `mise run verify` with `MISE_ENV=ci`, and git's first branch set to `main`.
+
+### Verify shards
+
+`verify-tasks` takes a JSON array of mise task names and defaults to `["verify"]`.
+`Build and test` runs every task in that list as a parallel matrix shard with `fail-fast: false`.
+A documentation-only pull request still runs a single light job.
+
+`Verify` aggregates every shard through `needs.build.result`.
+The single required check `verify / Verify` stays unchanged.
+
+When a repository defines `verify:static`, `Static checks` runs that task once on `light-runner`.
+Parallel build shards then skip zero-compile checks.
 
 ### Test profiles
 

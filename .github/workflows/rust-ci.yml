@@ -60,6 +60,10 @@ on:
         description: Comma-separated mise profiles the Build and test job loads after ci, such as test
         type: string
         default: ""
+      verify-tasks:
+        description: JSON array of mise task names to run in parallel Build and test shards
+        type: string
+        default: '["verify"]'
     secrets:
       RELEASE_MIRROR_URL:
         description: The release mirror's address; without it, tools download from GitHub and mbx builds locally
@@ -155,12 +159,32 @@ jobs:
           echo "build=$build" >>"$GITHUB_OUTPUT"
 
   build:
-    name: Build and test
+    name: >-
+      ${{ (matrix.task == 'verify' || matrix.task == 'docs')
+      && 'Build and test'
+      || format('Build and test ({0})', matrix.task) }}
     needs: changes
-    if: ${{ !cancelled() && !github.event.pull_request.draft && github.event_name != 'schedule' }}
+    if: >-
+      ${{ !cancelled()
+      && !github.event.pull_request.draft
+      && github.event_name != 'schedule' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        task: >-
+          ${{ fromJSON(needs.changes.outputs.build == 'false'
+          && '["docs"]'
+          || inputs.verify-tasks) }}
     # Final labels come from the rendered caller. Only cache-write permission
     # depends on the event; a documentation-only change takes the light runner.
-    runs-on: ${{ needs.changes.outputs.build == 'false' && inputs.light-runner || fromJSON((github.event_name == 'merge_group' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) && inputs.build-runner || inputs.read-only-runner) }}
+    # Only the first shard may commit a shared cache volume; parallel writers
+    # of one tag overwrite each other (last write wins).
+    runs-on: >-
+      ${{ needs.changes.outputs.build == 'false' && inputs.light-runner
+      || fromJSON((matrix.task == fromJSON(inputs.verify-tasks)[0]
+      && (github.event_name == 'merge_group'
+      || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
+      && inputs.build-runner || inputs.read-only-runner) }}
     # Every step carries its own limit, so the job is bounded by their sum.
     # A job limit cannot add the inputs' minutes to the fixed ones, since
     # expressions have no arithmetic, and one at the Verify limit cancelled
@@ -178,7 +202,12 @@ jobs:
     # cache key carries MISE_ENV, and MISE_LOCK_HASH covers every
     # mise.<profile>.lock, so this job's cache never mixes with the others'.
     env:
-      MISE_ENV: ${{ needs.changes.outputs.build != 'false' && inputs.test-profiles != '' && format('ci,{0}', inputs.test-profiles) || 'ci' }}
+      MISE_ENV: >-
+        ${{ needs.changes.outputs.build != 'false'
+        && inputs.test-profiles != ''
+        && format('ci,{0}', inputs.test-profiles)
+        || 'ci' }}
+      PRIMARY_SHARD: ${{ matrix.task == fromJSON(inputs.verify-tasks)[0] }}
     defaults:
       run:
         working-directory: ${{ inputs.working-directory }}
@@ -461,7 +490,8 @@ jobs:
         timeout-minutes: ${{ inputs.timeout-minutes }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: mise run verify
+          VERIFY_TASK: ${{ matrix.task }}
+        run: mise run "$VERIFY_TASK"
       # A generation larger than the volume still commits, but the next job
       # starts from an empty volume, so the job trims what it leaves behind.
       # The largest workspace here measured a 24.5 GB target/ and a 13 to 20 GB
@@ -480,7 +510,11 @@ jobs:
       # earlier step passed, so a red run never trims the store a green run
       # would reuse; the target/ size limit applies to every run.
       - name: Trim the cache volume
-        if: ${{ !cancelled() && needs.changes.outputs.build != 'false' && inputs.cache-volume }}
+        if: >-
+          ${{ !cancelled()
+          && needs.changes.outputs.build != 'false'
+          && inputs.cache-volume
+          && env.PRIMARY_SHARD == 'true' }}
         continue-on-error: true
         timeout-minutes: 3
         shell: bash
@@ -550,12 +584,19 @@ jobs:
       - *install-toolchain
       - *remove-partial-toolchains
       - *install-toolchain-retry
-      # Each task runs when the repository defines it, and every one runs
-      # even after another fails, so one run reports them all.
+      # When the repository defines verify:static, Static checks runs that
+      # task so all zero-compile checks fail fast in one place instead of
+      # repeating inside build shards. Otherwise it runs each standard static
+      # task the repository defines, continuing past failures so one run
+      # reports them all.
       - name: Static checks
         timeout-minutes: 5
         shell: bash
         run: |
+          if mise tasks info verify:static >/dev/null 2>&1; then
+            mise run verify:static
+            exit 0
+          fi
           failed=()
           for task in check:toolchain format deny deps lint:typos lint:md specs; do
             if ! mise tasks info "$task" >/dev/null 2>&1; then
