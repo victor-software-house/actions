@@ -61,7 +61,7 @@ on:
         type: string
         default: ""
       verify-tasks:
-        description: JSON array of mise task names to run in parallel Build and test shards
+        description: JSON array of mise task names or {name, task} shard objects to run in parallel
         type: string
         default: '["verify"]'
     secrets:
@@ -130,9 +130,9 @@ jobs:
 
   build:
     name: >-
-      ${{ (matrix.task == 'verify' || matrix.task == 'docs')
-      && 'Build and test'
-      || format('Build and test ({0})', matrix.task) }}
+      ${{ matrix.task.name
+      || ((matrix.task == 'verify' || matrix.task == 'docs') && 'Build and test')
+      || matrix.task }}
     needs: changes
     if: >-
       ${{ !cancelled()
@@ -152,7 +152,8 @@ jobs:
     # of one tag overwrite each other (last write wins).
     runs-on: >-
       ${{ needs.changes.outputs.scope == 'docs' && inputs.light-runner
-      || fromJSON((matrix.task == fromJSON(inputs.verify-tasks)[0]
+      || fromJSON(((matrix.task.task || matrix.task)
+      == (fromJSON(inputs.verify-tasks)[0].task || fromJSON(inputs.verify-tasks)[0])
       && (github.event_name == 'merge_group'
       || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
       && inputs.build-runner || inputs.read-only-runner) }}
@@ -178,7 +179,9 @@ jobs:
         && inputs.test-profiles != ''
         && format('ci,{0}', inputs.test-profiles)
         || 'ci' }}
-      PRIMARY_SHARD: ${{ matrix.task == fromJSON(inputs.verify-tasks)[0] }}
+      PRIMARY_SHARD: >-
+        ${{ (matrix.task.task || matrix.task)
+        == (fromJSON(inputs.verify-tasks)[0].task || fromJSON(inputs.verify-tasks)[0]) }}
     defaults:
       run:
         working-directory: ${{ inputs.working-directory }}
@@ -461,8 +464,15 @@ jobs:
         timeout-minutes: ${{ inputs.timeout-minutes }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          VERIFY_TASK: ${{ matrix.task }}
-        run: mise run "$VERIFY_TASK"
+          SHARD_ENTRY: ${{ toJSON(matrix.task) }}
+        shell: bash
+        run: |
+          task=$(jq -er '
+            if type == "string" and length > 0 then .
+            elif type == "object" and (.task | type == "string" and length > 0) then .task
+            else error("verify-tasks shard must be a non-empty task string or an object with a non-empty task key")
+            end' <<<"$SHARD_ENTRY")
+          mise run "$task"
       # A generation larger than the volume still commits, but the next job
       # starts from an empty volume, so the job trims what it leaves behind.
       # The largest workspace here measured a 24.5 GB target/ and a 13 to 20 GB
