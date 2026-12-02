@@ -65,6 +65,13 @@ Every job checks out only `renovate/` from this repository, at the commit the ca
 `package.json` overrides `@yarnpkg/libzip` to 3.2.1, its newest release with npm provenance, so the locked install verifies.
 Nix flake inputs are off, because the runner has no nix.
 
+## Containerfile and Dockerfile version pins
+
+`renovate/config.js` extends `customManagers:dockerfileVersions`, so any repository in scope can track pinned `ARG` or `ENV` `*_VERSION` variables in a `Dockerfile` or `Containerfile` with a `# renovate: datasource=<datasource> depName=<name>` comment (for example `deb` APT repositories or `github-releases`).
+
+For BuildKit `ADD --checksum=sha256:<hex>` downloads from GitHub releases that publish checksum assets, put `# renovate: checksum=sha256 depName=<owner>/<repo>` above `ARG <NAME>_VERSION=<tag>` and `ADD --checksum=sha256:<hex>`.
+The shared custom manager uses `github-release-attachments` to update the version and SHA-256 checksum together.
+
 ## Token
 
 - The workflow mints installation tokens from a GitHub App.
