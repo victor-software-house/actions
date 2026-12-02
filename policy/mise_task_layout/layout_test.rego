@@ -155,15 +155,22 @@ test_denies_shell_wrapping_mise_tasks_scripts if {
 			"direct": {"run": "./mise-tasks/check/size.sh"},
 			"bun_script": {"run": "bun mise-tasks/check/literals.ts"},
 			"uv_script": {"run": "uv run mise-tasks/check/audit.py"},
+			"config_root": {"run": "bash {{config_root}}/mise-tasks/test/foo.sh"},
+			"proj_root": {"run": "$MISE_PROJECT_ROOT/mise-tasks/check/size.sh"},
+			"env_direct": {"run": "env FOO=1 ./mise-tasks/check/size.sh"},
 		}},
 	}] with data.mise_scripts as {}
-	count(bad) == 5
+	count(bad) == 8
 
 	good := deny with input as [{
 		"path": "mise.toml",
 		"contents": {"tasks": {
 			"verify:test:unit": {"run": [{"task": "verify:test unit"}]},
 			"test:scripts": {"run": "bun test ./oracle/ ./mise-tasks/"},
+			"test:file": {"run": "bun test mise-tasks/check/literals.test.ts"},
+			"lint:sh": {"run": "shellcheck mise-tasks/check/foo.sh"},
+			"lint:py": {"run": "ruff check mise-tasks/check/audit.py"},
+			"fmt:sh": {"run": "shfmt -d mise-tasks/test/nextest.sh"},
 			"lib_helper": {"run": "bash mise-tasks/lib/helper.sh"},
 			"check_absent": {"run": "test ! -e mise-tasks/check/local.sh || exit 1"},
 		}},

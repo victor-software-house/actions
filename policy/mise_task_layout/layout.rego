@@ -25,7 +25,9 @@ nested_mise_pattern := "(?:^|[\\s;|&(^`'\"{])mise(?:\\s+-[A-Za-z]+(?:\\s+\\S+)?|
 
 chain_pattern := `(?:^|[^&])&&(?:[^&]|$)`
 
-mise_task_script_pattern := "(?:^|[;&(|`{]\\s*)(?:(?:env\\s+(?:[A-Za-z_][A-Za-z0-9_]*=\\S+\\s+)*)?(?:(?:bash|zsh|dash|ash|sh|bun|node|deno|python3?|nu|ruby)(?:\\s+-[A-Za-z]+)*\\s+|uv\\s+run(?:\\s+--?\\S+)*\\s+))?(?:\\./)?(mise-tasks/[^\\s\"'`;|&)]+\\.[A-Za-z0-9]+)(?:[\\s\"'`;|&)]|$)"
+mise_task_interp_pattern := "(?:^|[\\s;|&(`'\"{])(?:(?:bash|zsh|dash|ash|sh|bun|node|deno|python3?|nu|ruby)(?:\\s+-[A-Za-z]+)*\\s+|uv\\s+run(?:\\s+--?\\S+)*\\s+)[\"']?(?:[^\\s\"'`;|&()]*/)?(mise-tasks/[^\\s\"'`;|&)]+\\.[A-Za-z0-9]+)(?:[\\s\"'`;|&)]|$)"
+
+mise_task_direct_pattern := "(?:^|[;|&(`{]\\s*)(?:(?:env\\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=\\S+\\s+)*)?[\"']?(?:[^\\s\"'`;|&()]*/)?(mise-tasks/[^\\s\"'`;|&)]+\\.[A-Za-z0-9]+)(?:[\\s\"'`;|&)]|$)"
 
 deprecated_tera_arg_pattern := `\{\{\s*(?:arg|option|flag)\s*\(`
 
@@ -136,11 +138,12 @@ script_has_nested_mise(text) if {
 	regex.match(nested_mise_pattern, strip_quotes(line))
 }
 
-wrapped_mise_task_targets(cmd) := [target |
-	some match in regex.find_all_string_submatch_n(mise_task_script_pattern, cmd, -1)
+wrapped_mise_task_targets(cmd) := {target |
+	some pattern in [mise_task_interp_pattern, mise_task_direct_pattern]
+	some match in regex.find_all_string_submatch_n(pattern, cmd, -1)
 	target := match[1]
 	not startswith(target, "mise-tasks/lib/")
-]
+}
 
 mise_scripts_loaded if {
 	is_object(data.mise_scripts)
