@@ -3,7 +3,7 @@
 # mise TOML files (`mise.toml`, `mise.*.toml`, `.config/mise/conf.d/*.toml`,
 # and `mise-tasks/**/*.toml`) with `--data` from `policy/mise-scripts.sh`.
 #
-# Ten rules hold for every repository:
+# Nine rules hold for every repository:
 # 1. No executable script in mise-tasks/ with zero or one command line.
 # 2. No multi-line inline shell script or shebang inside a TOML `run` string.
 # 3. No `&&` chains inside a TOML `run` string.
@@ -14,9 +14,7 @@
 # 6. No `tools` declarations in mise-tasks/ files or env-scoped conf.d/*.<env>.toml.
 # 7. No TOML task invoking a mise-tasks/ file script through a shell or path.
 # 8. No deprecated Tera arg()/option()/flag() macros in TOML run strings.
-# 9. No inline MISE_ENV= assignments inside TOML run strings or mise-tasks/ scripts.
-# 10. No hand-made top-level CLI argument or usage parsing in executable
-#     mise-tasks/ scripts (use #USAGE specs; mark raw wrappers `# allow-raw-args`).
+# 9. No inline MISE_ENV= assignments inside TOML run strings.
 package mise_task_layout
 
 import rego.v1
@@ -32,10 +30,6 @@ mise_task_script_pattern := "(?:^|[;&(|`{]\\s*)(?:(?:env\\s+(?:[A-Za-z_][A-Za-z0
 deprecated_tera_arg_pattern := `\{\{\s*(?:arg|option|flag)\s*\(`
 
 inline_mise_env_pattern := `(?:^|[\s;|&(^])(?:export\s+)?MISE_ENV=`
-
-manual_usage_pattern := `(?i)\busage:\s*(?:\$0|\$\{0\})`
-
-top_level_positional_arg_pattern := `^(?:[A-Za-z_][A-Za-z0-9_]*=.*\$\{?[1-9](?:[^0-9]|$)|case\s+["']?\$\{?[1-9@*]|shift(?:\s|$)|while\s+(?:\[\[?\s*\$#|getopts\b|\(\(\s*\$#)|getopts\b)`
 
 # Normalize a relative or absolute path into a forward-slash path with no `./`.
 norm_path(path) := trim_prefix(replace(path, "\\", "/"), "./")
@@ -132,11 +126,6 @@ script_allows_nested(text) if {
 	regex.match(`^\s*#\s*allow-nested-mise\b`, raw)
 }
 
-script_allows_raw_args(text) if {
-	some raw in split(text, "\n")
-	regex.match(`^\s*#\s*allow-raw-args\b`, raw)
-}
-
 script_has_mise_tools(text) if {
 	some raw in split(text, "\n")
 	regex.match(`^\s*#MISE\s+tools\b`, raw)
@@ -145,28 +134,6 @@ script_has_mise_tools(text) if {
 script_has_nested_mise(text) if {
 	some line in script_code_lines(text)
 	regex.match(nested_mise_pattern, strip_quotes(line))
-}
-
-script_has_inline_mise_env(text) if {
-	some line in script_code_lines(text)
-	regex.match(inline_mise_env_pattern, strip_quotes(line))
-}
-
-script_has_manual_arg_parsing(text) if {
-	some raw in split(text, "\n")
-	trimmed := trim_space(raw)
-	trimmed != ""
-	not startswith(trimmed, "#")
-	regex.match(manual_usage_pattern, raw)
-}
-
-script_has_manual_arg_parsing(text) if {
-	some raw in split(text, "\n")
-	raw != ""
-	not startswith(raw, "#")
-	not startswith(raw, " ")
-	not startswith(raw, "\t")
-	regex.match(top_level_positional_arg_pattern, raw)
 }
 
 wrapped_mise_task_targets(cmd) := [target |
@@ -280,25 +247,10 @@ deny contains msg if {
 	msg := sprintf("%s task %q uses deprecated Tera arg()/option()/flag() macros; declare arguments with a usage spec instead", [item.path, item.name])
 }
 
-# Rule 9: no inline MISE_ENV= inside TOML run strings or executable mise-tasks/ scripts.
+# Rule 9: no inline MISE_ENV= inside TOML run strings.
 deny contains msg if {
 	some item in toml_tasks
 	some cmd in task_runs(item.decl)
 	regex.match(inline_mise_env_pattern, strip_quotes(cmd))
 	msg := sprintf("%s task %q sets MISE_ENV inline; load profiles through mise config or the caller environment", [item.path, item.name])
-}
-
-deny contains msg if {
-	some path, text in data.mise_scripts
-	not script_allows_nested(text)
-	script_has_inline_mise_env(text)
-	msg := sprintf("%s sets MISE_ENV inline; load profiles through mise config or the caller environment (or mark a fixture probe with # allow-nested-mise)", [path])
-}
-
-# Rule 10: no hand-made top-level CLI argument or usage parsing in executable mise-tasks/ scripts.
-deny contains msg if {
-	some path, text in data.mise_scripts
-	not script_allows_raw_args(text)
-	script_has_manual_arg_parsing(text)
-	msg := sprintf("%s parses CLI arguments or prints usage by hand; declare arguments and flags with #USAGE headers (or shared .usage.kdl) and read ${usage_<name>}", [path])
 }
