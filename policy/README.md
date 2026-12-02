@@ -108,6 +108,10 @@ Checks `mise.toml`, `mise.*.toml`, `.config/mise/conf.d/*.toml`, `mise-tasks/**/
 - TOML tasks and executable `mise-tasks/` scripts invoke no nested `mise run`, `mise x`, or `mise exec`; compose tasks with `depends` or structured `run = [{ task = "..." }]` steps, or mark an intentional probe script with `# allow-nested-mise`.
 - `.config/mise/conf.d/` uses grouped domain files (`lint.toml`, `hooks.toml`, `specs.toml`, `template.toml`) instead of flat prefixed files.
 - No `tools` declarations appear in `mise-tasks/` files or env-scoped `conf.d/*.<env>.toml` files.
+- TOML tasks do not invoke scripts under `mise-tasks/` via a shell, interpreter, or path; place file tasks at their namespace path or compose with `run = [{ task = "..." }]`.
+- TOML `run` strings do not use deprecated Tera `arg()`, `option()`, or `flag()` macros; declare arguments with `usage` or `#USAGE` specs.
+- TOML tasks and executable `mise-tasks/` scripts do not set `MISE_ENV=` inline (except `# allow-nested-mise` fixture probes).
+- Executable `mise-tasks/` scripts do not parse top-level positional arguments or print `usage: $0` by hand; declare CLI inputs with `#USAGE` headers or shared `.usage.kdl` flagsets (or mark raw pass-through wrappers `# allow-raw-args`).
 
 Run `policy/mise-scripts.sh` from the repository root to pass tracked executable scripts as YAML `--data`.
 

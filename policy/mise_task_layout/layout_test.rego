@@ -145,3 +145,85 @@ test_denies_when_mise_scripts_data_missing if {
 	some msg in msgs
 	contains(msg, "mise_scripts data is not loaded")
 }
+
+test_denies_shell_wrapping_mise_tasks_scripts if {
+	bad := deny with input as [{
+		"path": "mise.toml",
+		"contents": {"tasks": {
+			"verify:test:unit": {"run": "bash mise-tasks/test/nextest.sh unit"},
+			"verify:features:1": {"run": "sh mise-tasks/check/features.sh"},
+			"direct": {"run": "./mise-tasks/check/size.sh"},
+			"bun_script": {"run": "bun mise-tasks/check/literals.ts"},
+			"uv_script": {"run": "uv run mise-tasks/check/audit.py"},
+		}},
+	}] with data.mise_scripts as {}
+	count(bad) == 5
+
+	good := deny with input as [{
+		"path": "mise.toml",
+		"contents": {"tasks": {
+			"verify:test:unit": {"run": [{"task": "verify:test unit"}]},
+			"test:scripts": {"run": "bun test ./oracle/ ./mise-tasks/"},
+			"lib_helper": {"run": "bash mise-tasks/lib/helper.sh"},
+		}},
+	}] with data.mise_scripts as {}
+	count(good) == 0
+}
+
+test_denies_deprecated_tera_arg_macros if {
+	bad := deny with input as [{
+		"path": "mise.toml",
+		"contents": {"tasks": {
+			"a": {"run": "cargo test {{arg(name=\"file\")}}"},
+			"b": {"run": "deploy {{ option(name=\"env\") }}"},
+			"c": {"run": "build {{flag(name=\"verbose\")}}"},
+		}},
+	}] with data.mise_scripts as {}
+	count(bad) == 3
+
+	good := deny with input as [{
+		"path": "mise.toml",
+		"contents": {"tasks": {
+			"a": {
+				"usage": "arg \"<file>\"",
+				"run": "cargo test \"${usage_file?}\"",
+			},
+		}},
+	}] with data.mise_scripts as {}
+	count(good) == 0
+}
+
+test_denies_inline_mise_env_in_toml_and_scripts if {
+	bad := deny with input as [{
+		"path": "mise-tasks/check.toml",
+		"contents": {
+			"check:bench": {"run": "MISE_ENV=ci,bench cargo test"},
+		},
+	}] with data.mise_scripts as {
+		"mise-tasks/check/bench.sh": "#!/usr/bin/env bash\nset -euo pipefail\nexport MISE_ENV=dev,bench\ncargo test\n",
+	}
+	count(bad) == 2
+
+	allowed := deny with input as [] with data.mise_scripts as {
+		"mise-tasks/check/probe.sh": "#!/usr/bin/env bash\n# allow-nested-mise\nset -euo pipefail\nMISE_ENV=ci cargo test\n",
+	}
+	count(allowed) == 0
+}
+
+test_denies_manual_arg_parsing_in_file_tasks_but_allows_helper_functions_and_usage if {
+	bad := deny with input as [] with data.mise_scripts as {
+		"mise-tasks/verify/a.sh": "#!/usr/bin/env bash\nset -euo pipefail\nsuite=\"${1:-}\"\necho \"$suite\"\n",
+		"mise-tasks/verify/b.sh": "#!/usr/bin/env bash\nset -euo pipefail\ncase \"$1\" in\n  unit) echo ok ;;\nesac\n",
+		"mise-tasks/verify/c.sh": "#!/usr/bin/env bash\nset -euo pipefail\nshift\necho \"$@\"\n",
+		"mise-tasks/verify/d.sh": "#!/usr/bin/env bash\nset -euo pipefail\nwhile [[ $# -gt 0 ]]; do\n  echo \"$1\"\n  shift\ndone\n",
+		"mise-tasks/verify/e.sh": "#!/usr/bin/env bash\nset -euo pipefail\necho \"usage: $0 <suite>\" >&2\nexit 2\n",
+	}
+	count(bad) == 5
+
+	good := deny with input as [] with data.mise_scripts as {
+		"mise-tasks/verify/test.sh": "#!/usr/bin/env bash\n#USAGE arg \"<suite>\"\nset -euo pipefail\nhelper() {\n  local name=$1\n  shift\n  echo \"$name\"\n}\nhelper \"${usage_suite?}\"\n",
+		"mise-tasks/check/size.sh": "#!/usr/bin/env bash\nset -euo pipefail\nawk '\n  $1 == \".text\" { text = $2 }\n' /dev/null\necho done\n",
+		"mise-tasks/codegen.sh": "#!/usr/bin/env bash\n# allow-raw-args\nset -euo pipefail\nbase=\"${1:-origin/main}\"\necho \"$base\"\n",
+	}
+	count(good) == 0
+}
