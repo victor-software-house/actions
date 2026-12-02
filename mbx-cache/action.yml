@@ -91,6 +91,7 @@ runs:
               value=$(field "$name")
               [ -z "$value" ] || echo "::add-mask::$value"
             done
+            mode=$(field mode)
             {
               echo "AWS_ACCESS_KEY_ID=$(field access_key_id)"
               echo "AWS_SECRET_ACCESS_KEY=$(field secret_access_key)"
@@ -99,10 +100,17 @@ runs:
               echo "MBX_REMOTE_NAMESPACE=$(field namespace)"
               echo "MBX_REMOTE_S3_ENDPOINT=$(field s3_endpoint)"
               echo "MBX_REMOTE_S3_REGION=$(field s3_region)"
-              echo "MBX_REMOTE_MODE=$(field mode)"
+              echo "MBX_REMOTE_MODE=$mode"
+              # mbx narrows GitHub Actions runs outside a protected-branch push
+              # (such as merge_group) to read-only unless writes are trusted.
+              # The Worker already checked the OIDC token and signed an
+              # object-read-write credential only for trusted refs.
+              if [ "$mode" = "read-write" ]; then
+                echo "MBX_REMOTE_TRUST_WRITES=true"
+              fi
             } >>"$GITHUB_ENV"
             backend=remote
-            echo "The remote cache is $(field mode) until $(field expires_at)"
+            echo "The remote cache is $mode until $(field expires_at)"
           else
             echo "::warning::Could not get remote cache credentials; mbx builds with its local store only"
           fi

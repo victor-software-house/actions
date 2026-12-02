@@ -82,8 +82,9 @@ It runs `mise run verify` with `MISE_ENV=ci`, and git's first branch set to `mai
 ### Verify shards
 
 `verify-tasks` takes a JSON array of shard entries and defaults to `["verify"]`.
-Each entry is a mise task name (`"verify:lint"`) or a `{name, task, runner}` object with a required non-empty `task` key (`{"name": "Lint", "task": "verify:lint"}`).
+Each entry is a mise task name (`"verify:lint"`) or a `{name, task, runner, shard}` object with a required non-empty `task` key (`{"name": "Lint", "task": "verify:lint"}`).
 An optional `runner` overrides the build runner for OS- or architecture-specific shards.
+An optional `shard` string (such as `"1/3"`) is exported as `SHARD` to the task.
 
 The build job runs every entry as a parallel matrix shard with `fail-fast: false`.
 A shard displays its `name` when set, `Build and test` for unsharded `verify` or `docs`, or the task name otherwise.
@@ -192,4 +193,4 @@ The `Verify` check reports a result in all three modes.
 | `cache-size-label` | empty | The capacity label present in both runner arrays |
 | `cache-size` | `0` | The volume size in GB, matching the capacity label |
 | `test-profiles` | empty | Comma-separated mise profiles `Build and test` loads after `ci`, such as `test` |
-| `verify-tasks` | `["verify"]` | JSON array of mise task names or `{name, task}` shard objects run in parallel |
+| `verify-tasks` | `["verify"]` | JSON array of mise task names or `{name, task, runner, shard}` shard objects run in parallel |

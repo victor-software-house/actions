@@ -21,7 +21,7 @@ on:
         type: number
         default: 8
       verify-tasks:
-        description: JSON array of mise task shards to run in parallel in the build matrix; each entry is a task string or a {name, task, runner} object
+        description: JSON array of mise task shards to run in parallel in the build matrix; each entry is a task string or a {name, task, runner, shard} object
         type: string
         default: '["verify"]'
       build-runner:
@@ -202,6 +202,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           VERIFY_TASK: ${{ matrix.task.task || matrix.task }}
+          SHARD: ${{ matrix.task.shard || '' }}
         shell: bash
         run: |
           if [ -z "$VERIFY_TASK" ] || [ "$VERIFY_TASK" = "Object" ]; then
