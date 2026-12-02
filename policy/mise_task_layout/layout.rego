@@ -3,7 +3,7 @@
 # mise TOML files (`mise.toml`, `mise.*.toml`, `.config/mise/conf.d/*.toml`,
 # and `mise-tasks/**/*.toml`) with `--data` from `policy/mise-scripts.sh`.
 #
-# Six rules hold for every repository:
+# Nine rules hold for every repository:
 # 1. No executable script in mise-tasks/ with zero or one command line.
 # 2. No multi-line inline shell script or shebang inside a TOML `run` string.
 # 3. No `&&` chains inside a TOML `run` string.
@@ -12,6 +12,9 @@
 #    or direct tool calls; mark explicit fixture probes `# allow-nested-mise`).
 # 5. No flat prefixed conf.d files such as `lint-*.toml`.
 # 6. No `tools` declarations in mise-tasks/ files or env-scoped conf.d/*.<env>.toml.
+# 7. No TOML task invoking a mise-tasks/ file script through a shell or path.
+# 8. No deprecated Tera arg()/option()/flag() macros in TOML run strings.
+# 9. No inline MISE_ENV= assignments inside TOML run strings.
 package mise_task_layout
 
 import rego.v1
@@ -21,6 +24,14 @@ flat_prefixes := ["lint-", "hooks-", "specs-", "template-"]
 nested_mise_pattern := "(?:^|[\\s;|&(^`'\"{])mise(?:\\s+-[A-Za-z]+(?:\\s+\\S+)?|\\s+--\\S+(?:\\s+\\S+)?)*\\s+(?:run|r|x|exec)(?:\\s|$)"
 
 chain_pattern := `(?:^|[^&])&&(?:[^&]|$)`
+
+mise_task_interp_pattern := "(?:^|[\\s;|&(`'\"{])(?:(?:bash|zsh|dash|ash|sh|bun|node|deno|python3?|nu|ruby)(?:\\s+-[A-Za-z]+)*\\s+|uv\\s+run(?:\\s+--?\\S+)*\\s+)[\"']?(?:[^\\s\"'`;|&()]*/)?(mise-tasks/[^\\s\"'`;|&)]+\\.[A-Za-z0-9]+)(?:[\\s\"'`;|&)]|$)"
+
+mise_task_direct_pattern := "(?:^|[;|&(`{]\\s*)(?:(?:env\\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=\\S+\\s+)*)?[\"']?(?:[^\\s\"'`;|&()]*/)?(mise-tasks/[^\\s\"'`;|&)]+\\.[A-Za-z0-9]+)(?:[\\s\"'`;|&)]|$)"
+
+deprecated_tera_arg_pattern := `\{\{\s*(?:arg|option|flag)\s*\(`
+
+inline_mise_env_pattern := `(?:^|[\s;|&(^])(?:export\s+)?MISE_ENV=`
 
 # Normalize a relative or absolute path into a forward-slash path with no `./`.
 norm_path(path) := trim_prefix(replace(path, "\\", "/"), "./")
@@ -127,6 +138,13 @@ script_has_nested_mise(text) if {
 	regex.match(nested_mise_pattern, strip_quotes(line))
 }
 
+wrapped_mise_task_targets(cmd) := {target |
+	some pattern in [mise_task_interp_pattern, mise_task_direct_pattern]
+	some match in regex.find_all_string_submatch_n(pattern, cmd, -1)
+	target := match[1]
+	not startswith(target, "mise-tasks/lib/")
+}
+
 mise_scripts_loaded if {
 	is_object(data.mise_scripts)
 }
@@ -214,4 +232,28 @@ env_conf_d_has_tools(contents) if {
 	some _, decl in object.get(contents, "tasks", {})
 	is_object(decl)
 	object.get(decl, "tools", null) != null
+}
+
+# Rule 7: no TOML task invoking a mise-tasks/ script directly via shell or path.
+deny contains msg if {
+	some item in toml_tasks
+	some cmd in task_runs(item.decl)
+	some target in wrapped_mise_task_targets(cmd)
+	msg := sprintf("%s task %q invokes %s via shell or path; move the script to its namespace path under mise-tasks/ or call it with run = [{ task = \"...\" }]", [item.path, item.name, target])
+}
+
+# Rule 8: no deprecated Tera arg()/option()/flag() macros in TOML run strings.
+deny contains msg if {
+	some item in toml_tasks
+	some cmd in task_runs(item.decl)
+	regex.match(deprecated_tera_arg_pattern, cmd)
+	msg := sprintf("%s task %q uses deprecated Tera arg()/option()/flag() macros; declare arguments with a usage spec instead", [item.path, item.name])
+}
+
+# Rule 9: no inline MISE_ENV= inside TOML run strings.
+deny contains msg if {
+	some item in toml_tasks
+	some cmd in task_runs(item.decl)
+	regex.match(inline_mise_env_pattern, strip_quotes(cmd))
+	msg := sprintf("%s task %q sets MISE_ENV inline; load profiles through mise config or the caller environment", [item.path, item.name])
 }

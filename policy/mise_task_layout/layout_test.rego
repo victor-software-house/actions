@@ -145,3 +145,68 @@ test_denies_when_mise_scripts_data_missing if {
 	some msg in msgs
 	contains(msg, "mise_scripts data is not loaded")
 }
+
+test_denies_shell_wrapping_mise_tasks_scripts if {
+	bad := deny with input as [{
+		"path": "mise.toml",
+		"contents": {"tasks": {
+			"verify:test:unit": {"run": "bash mise-tasks/test/nextest.sh unit"},
+			"verify:features:1": {"run": "sh mise-tasks/check/features.sh"},
+			"direct": {"run": "./mise-tasks/check/size.sh"},
+			"bun_script": {"run": "bun mise-tasks/check/literals.ts"},
+			"uv_script": {"run": "uv run mise-tasks/check/audit.py"},
+			"config_root": {"run": "bash {{config_root}}/mise-tasks/test/foo.sh"},
+			"proj_root": {"run": "$MISE_PROJECT_ROOT/mise-tasks/check/size.sh"},
+			"env_direct": {"run": "env FOO=1 ./mise-tasks/check/size.sh"},
+		}},
+	}] with data.mise_scripts as {}
+	count(bad) == 8
+
+	good := deny with input as [{
+		"path": "mise.toml",
+		"contents": {"tasks": {
+			"verify:test:unit": {"run": [{"task": "verify:test unit"}]},
+			"test:scripts": {"run": "bun test ./oracle/ ./mise-tasks/"},
+			"test:file": {"run": "bun test mise-tasks/check/literals.test.ts"},
+			"lint:sh": {"run": "shellcheck mise-tasks/check/foo.sh"},
+			"lint:py": {"run": "ruff check mise-tasks/check/audit.py"},
+			"fmt:sh": {"run": "shfmt -d mise-tasks/test/nextest.sh"},
+			"lib_helper": {"run": "bash mise-tasks/lib/helper.sh"},
+			"check_absent": {"run": "test ! -e mise-tasks/check/local.sh || exit 1"},
+		}},
+	}] with data.mise_scripts as {}
+	count(good) == 0
+}
+
+test_denies_deprecated_tera_arg_macros if {
+	bad := deny with input as [{
+		"path": "mise.toml",
+		"contents": {"tasks": {
+			"a": {"run": "cargo test {{arg(name=\"file\")}}"},
+			"b": {"run": "deploy {{ option(name=\"env\") }}"},
+			"c": {"run": "build {{flag(name=\"verbose\")}}"},
+		}},
+	}] with data.mise_scripts as {}
+	count(bad) == 3
+
+	good := deny with input as [{
+		"path": "mise.toml",
+		"contents": {"tasks": {
+			"a": {
+				"usage": "arg \"<file>\"",
+				"run": "cargo test \"${usage_file?}\"",
+			},
+		}},
+	}] with data.mise_scripts as {}
+	count(good) == 0
+}
+
+test_denies_inline_mise_env_in_toml if {
+	bad := deny with input as [{
+		"path": "mise-tasks/check.toml",
+		"contents": {
+			"check:bench": {"run": "MISE_ENV=ci,bench cargo test"},
+		},
+	}] with data.mise_scripts as {}
+	count(bad) == 1
+}
