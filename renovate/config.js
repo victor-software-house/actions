@@ -37,6 +37,25 @@ module.exports = {
     ':disableDependencyDashboard',
     ':timezone(America/Sao_Paulo)',
     'customManagers:githubActionsVersions',
+    'customManagers:dockerfileVersions',
+  ],
+  customManagers: [
+    {
+      // Matches `# renovate: checksum=sha256 depName=owner/repo` above an
+      // ARG/ENV *_VERSION and BuildKit `ADD --checksum=sha256:<hex>` pair in
+      // any Dockerfile or Containerfile, updating version and SHA-256 together.
+      customType: 'regex',
+      managerFilePatterns: [
+        '**/[Dd]ockerfile*',
+        '**/[Cc]ontainerfile*',
+        '**/*.[Dd]ockerfile*',
+        '**/*.[Cc]ontainerfile*',
+      ],
+      matchStrings: [
+        '# renovate: checksum=sha256 depName=(?<depName>[^\\s]+?)(?: (?:lookupName|packageName)=(?<packageName>[^\\s]+?))?(?: versioning=(?<versioning>[^\\s]+?))?(?: extractVersion=(?<extractVersion>[^\\s]+?))?(?: registryUrl=(?<registryUrl>[^\\s]+?))?\\s+(?:ENV|ARG)\\s+[A-Za-z0-9_]+?_VERSION[ =]["\']?(?<currentValue>[^\\s"\']+)["\']?\\s+ADD\\s+--checksum=sha256:(?<currentDigest>[a-f0-9]{64})\\s',
+      ],
+      datasourceTemplate: 'github-release-attachments',
+    },
   ],
   // New update branches open on Monday mornings. Existing branches are still
   // rebased on other days when they conflict with the base branch. A dry run
