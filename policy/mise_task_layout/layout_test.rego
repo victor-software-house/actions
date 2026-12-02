@@ -165,6 +165,7 @@ test_denies_shell_wrapping_mise_tasks_scripts if {
 			"verify:test:unit": {"run": [{"task": "verify:test unit"}]},
 			"test:scripts": {"run": "bun test ./oracle/ ./mise-tasks/"},
 			"lib_helper": {"run": "bash mise-tasks/lib/helper.sh"},
+			"check_absent": {"run": "test ! -e mise-tasks/check/local.sh || exit 1"},
 		}},
 	}] with data.mise_scripts as {}
 	count(good) == 0

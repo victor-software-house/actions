@@ -27,7 +27,7 @@ nested_mise_pattern := "(?:^|[\\s;|&(^`'\"{])mise(?:\\s+-[A-Za-z]+(?:\\s+\\S+)?|
 
 chain_pattern := `(?:^|[^&])&&(?:[^&]|$)`
 
-mise_task_script_pattern := "(?:^|[\\s;|&(^`'\"{])(?:(?:bash|zsh|dash|ash|sh|bun|node|deno|python3?|nu|ruby)(?:\\s+-[A-Za-z]+)*\\s+|uv\\s+run(?:\\s+--?\\S+)*\\s+)?(?:\\./)?(mise-tasks/[^\\s\"'`;|&)]+\\.[A-Za-z0-9]+)(?:[\\s\"'`;|&)]|$)"
+mise_task_script_pattern := "(?:^|[;&(|`{]\\s*)(?:(?:env\\s+(?:[A-Za-z_][A-Za-z0-9_]*=\\S+\\s+)*)?(?:(?:bash|zsh|dash|ash|sh|bun|node|deno|python3?|nu|ruby)(?:\\s+-[A-Za-z]+)*\\s+|uv\\s+run(?:\\s+--?\\S+)*\\s+))?(?:\\./)?(mise-tasks/[^\\s\"'`;|&)]+\\.[A-Za-z0-9]+)(?:[\\s\"'`;|&)]|$)"
 
 deprecated_tera_arg_pattern := `\{\{\s*(?:arg|option|flag)\s*\(`
 
