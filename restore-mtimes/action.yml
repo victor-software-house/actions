@@ -1,0 +1,44 @@
+name: restore-mtimes
+description: >-
+  Restore tracked file modification times from git commit dates so restored
+  build caches avoid full recompilation, while touching files changed since
+  the cache's base commit to now
+author: victor-software-house
+
+inputs:
+  directory:
+    description: Working directory inside the repository to operate on
+    default: "."
+  cache-base-file:
+    description: >-
+      File inside the cached build directory that records the commit SHA the
+      cache was built from
+    default: ".build/.vsh-cache-base-sha"
+  cache-matched:
+    description: >-
+      Matched cache key from actions/cache/restore (empty when no cache was
+      restored)
+    default: ""
+  is-default-branch:
+    description: >-
+      "true" when running on the default branch so a legacy cache without a
+      base SHA still migrates to git commit timestamps
+    default: "false"
+  save-base:
+    description: >-
+      "true" to record HEAD into cache-base-file before saving the cache,
+      instead of restoring timestamps
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Restore or record build cache timestamps
+      shell: bash
+      env:
+        RESTORE_DIR: ${{ inputs.directory }}
+        CACHE_BASE_FILE: ${{ inputs.cache-base-file }}
+        CACHE_MATCHED: ${{ inputs.cache-matched }}
+        IS_DEFAULT_BRANCH: ${{ inputs.is-default-branch }}
+        SAVE_BASE: ${{ inputs.save-base }}
+      run: python3 "$GITHUB_ACTION_PATH/restore-mtimes.py"

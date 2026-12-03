@@ -12,6 +12,7 @@ Each piece lives here once, and every repository that uses it pins one commit.
 | `mbx-cache/` | An action that sets mbx up with the organization's remote cache, with credentials the release mirror signs for the job | [mbx-cache](mbx-cache/README.md) |
 | `build-scope/` | An action that classifies a pull request or merge group as `docs`, `version`, or `code` | [build-scope](build-scope/README.md) |
 | `prune-caches/` | An action that deletes every cache entry of each key prefix on the run's ref, except the newest | [prune-caches](prune-caches/README.md) |
+| `restore-mtimes/` | An action that restores tracked file modification times from git history for build caches, touching files changed since the cache's base commit | [restore-mtimes](restore-mtimes/README.md) |
 | `post-oidc-token/` | An action that posts the job's OIDC token to a URL, with the URL as its audience, in up to five attempts | [post-oidc-token](post-oidc-token/README.md) |
 | `publish-task-groups/` | An action that publishes each task group of a repository as a one-layer OCI artifact on GHCR when its content changed | [publish-task-groups](publish-task-groups/README.md) |
 | `macos-signing/` | Actions that load and remove the macOS signing identities | [macos-signing](macos-signing/README.md) |
