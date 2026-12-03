@@ -47,7 +47,8 @@ The jobs run in parallel after `Changes`:
 |:--|:--|:--|
 | `Build and test` | `build-runner` or `read-only-runner`; light for documentation-only changes | `mise run verify`, or each task in `verify-tasks` as parallel matrix shards |
 | `Static checks` | `light-runner` | `mise run verify:static` when defined, else the configured static checks, then advisories |
-| `Publish checks` | `read-only-runner` | With `semver`: the API and package checks |
+| `Semver check` | `read-only-runner` | With `semver`: `mise run semver` API check |
+| `Package check` | `read-only-runner` | With `semver`: `cargo package` across publishable workspace crates |
 | `Verify` | `light-runner` | Reports the result of the jobs above |
 
 `Verify` fails when a required job failed or was cancelled.
@@ -57,7 +58,7 @@ A ruleset requires only `Verify`, as `verify / Verify` from a caller job named `
 So the jobs behind it can change without a ruleset change.
 An upstream failure cannot skip a required check into green.
 
-A `schedule` run skips `Build and test`, `Publish checks`, and `Release freeze`.
+A `schedule` run skips `Build and test`, `Semver check`, `Package check`, and `Release freeze`.
 It runs only `Static checks` (including `deny:advisories` when `advisories` is true) and `Verify` on `light-runner`, so daily advisory checks compile nothing.
 
 A step the workflow does not run, such as a release build, goes in a job of the calling workflow beside the call.
@@ -136,13 +137,13 @@ The workflow refuses a run that lacks this configuration.
 
 Parallel jobs that commit one cache tag overwrite each other: the last write wins, with no merge step
 ([Cache Volumes](https://namespace.so/docs/architecture/storage/cache-volumes)).
-So `Publish checks` mounts the volume read-only.
+So `Semver check` and `Package check` mount the volume read-only.
 
 ### GitHub-hosted runners
 
 The job restores the mise install cache from GitHub Actions and configures mbx with the [mbx-cache action](../mbx-cache/README.md) against the organization's remote R2 cache.
 Default-branch `push` and default-branch `merge_group` runs receive read-write credentials; pull requests and `workflow_dispatch` runs receive read-only credentials.
-`Publish checks` sets `MBX_REMOTE_MODE=read-only` on its build steps so it never writes to the remote cache.
+`Semver check` and `Package check` set `MBX_REMOTE_MODE=read-only` on their build steps so they never write to the remote cache.
 Without `RELEASE_MIRROR_URL` or an OIDC token, mbx falls back to its local store.
 
 ## Test selection
@@ -168,10 +169,10 @@ Building fewer packages would resolve features per package, and rebuild dependen
 - **`docs`**: every changed path is documentation (`*.md`, `docs/`, `openspec/`, `tasks.yaml`, `.changeset/*.md`) that no Rust source or published `Cargo.toml` reads.
   For published crates (`semver: true`), packaged documentation (`README.md`, `THIRD-PARTY-NOTICES.md`, `CHANGELOG.md`, and files named in `Cargo.toml`) stays `code`.
   `Build and test` runs a single light job without Rust for `lint:md`, `lint:typos`, `lint:prose`, and `specs`.
-  `Static checks` and `Publish checks` are skipped; `Release freeze` still runs.
+  `Static checks`, `Semver check`, and `Package check` are skipped; `Release freeze` still runs.
 - **`version`**: a pure `verctl` Version PR (or matching merge group) touching only `.changeset/*.md`, `CHANGELOG.md`, and local version fields in `Cargo.toml` and `Cargo.lock`.
   `Build and test` is skipped.
-  `Static checks` (including `check:versions` and advisories), `Publish checks` (`semver` and `cargo package`), and `Release freeze` still run.
+  `Static checks` (including `check:versions` and advisories), `Semver check`, `Package check`, and `Release freeze` still run.
 - **`code`**: everything else runs all configured jobs and `verify-tasks` shards.
 
 The `Verify` check reports a result in all three modes.
