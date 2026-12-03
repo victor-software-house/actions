@@ -100,7 +100,6 @@ def main() -> int:
         base_file = work_dir / base_file
 
     cache_matched = os.environ.get("CACHE_MATCHED", "").strip()
-    is_default = os.environ.get("IS_DEFAULT_BRANCH", "false").lower() == "true"
     save_base = os.environ.get("SAVE_BASE", "false").lower() == "true"
 
     repo_root = Path(
@@ -118,7 +117,7 @@ def main() -> int:
         save_base_sha(repo_root, base_file)
         return 0
 
-    if cache_matched and not base_file.is_file() and not is_default:
+    if cache_matched and not base_file.is_file():
         print(
             f"restore-mtimes: {base_file} is absent for restored cache; "
             "leaving checkout timestamps intact"
@@ -127,13 +126,6 @@ def main() -> int:
 
     tracked, _ = restore_from_git(repo_root, scope_rel)
     if not tracked or not cache_matched:
-        return 0
-
-    if not base_file.is_file():
-        print(
-            f"restore-mtimes: migrating legacy cache on default branch; "
-            f"recorded git timestamps for {len(tracked)} tracked files"
-        )
         return 0
 
     base_sha = base_file.read_text(encoding="ascii").strip()

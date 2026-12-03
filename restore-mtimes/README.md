@@ -22,7 +22,6 @@ Touching changed files closes two gaps: two branches committing different conten
 - uses: victor-software-house/actions/restore-mtimes@<commit> # main, <date>
   with:
     cache-matched: ${{ steps.cache.outputs.cache-matched-key }}
-    is-default-branch: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
 
 - run: swift test
 
@@ -39,11 +38,10 @@ Touching changed files closes two gaps: two branches committing different conten
 | `directory` | `.` | Working directory inside the repository to operate on |
 | `cache-base-file` | `.build/.vsh-cache-base-sha` | File inside the build directory that stores the commit SHA the cache was saved from |
 | `cache-matched` | `""` | Matched key from `actions/cache/restore`; empty when no cache was restored |
-| `is-default-branch` | `"false"` | Set to `"true"` on the default branch so a legacy cache without `cache-base-file` still migrates to git timestamps |
 | `save-base` | `"false"` | Set to `"true"` before `actions/cache/save` to write `HEAD` to `cache-base-file` |
 
 ## Safety rules
 
-1. If a cache was restored on a non-default branch without `cache-base-file`, the action leaves checkout timestamps intact so a legacy cache never skips a rebuild.
+1. If a cache was restored without `cache-base-file`, the action leaves checkout timestamps intact so a legacy cache never skips a rebuild.
 2. If the recorded base SHA is absent from git history (for example after a force push), the action touches all tracked files to the current time.
 3. Symlinks and untracked files are skipped.

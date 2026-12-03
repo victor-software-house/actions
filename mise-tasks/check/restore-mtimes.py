@@ -83,41 +83,29 @@ def main() -> int:
         # 2. Cold build restores each file to its own last commit timestamp.
         os.utime(file_a, None)
         os.utime(file_b, None)
-        run_action(
-            script,
-            work,
-            {"CACHE_MATCHED": "", "IS_DEFAULT_BRANCH": "true", "SAVE_BASE": "false"},
-        )
+        run_action(script, work, {"CACHE_MATCHED": "", "SAVE_BASE": "false"})
         assert int(file_a.stat().st_mtime) == t1
         assert int(file_b.stat().st_mtime) == t2
 
-        # 3. Warm PR cache: changed file touched to now, unchanged keeps t1.
+        # 3. Warm cache: changed file touched to now, unchanged keeps t1.
         base_file.write_text(f"{base_sha}\n", encoding="ascii")
         os.utime(file_a, None)
         os.utime(file_b, None)
         run_action(
             script,
             work,
-            {
-                "CACHE_MATCHED": "swift-linux-1",
-                "IS_DEFAULT_BRANCH": "false",
-                "SAVE_BASE": "false",
-            },
+            {"CACHE_MATCHED": "swift-linux-1", "SAVE_BASE": "false"},
         )
         assert int(file_a.stat().st_mtime) == t1
         assert int(file_b.stat().st_mtime) > t2
 
-        # 4. Legacy cache without base file on PR leaves checkout timestamps intact.
+        # 4. Legacy cache without base file leaves checkout timestamps intact on every branch.
         base_file.unlink()
         os.utime(file_a, None)
         run_action(
             script,
             work,
-            {
-                "CACHE_MATCHED": "swift-linux-old",
-                "IS_DEFAULT_BRANCH": "false",
-                "SAVE_BASE": "false",
-            },
+            {"CACHE_MATCHED": "swift-linux-old", "SAVE_BASE": "false"},
         )
         assert int(file_a.stat().st_mtime) > t1
 
@@ -127,11 +115,7 @@ def main() -> int:
         run_action(
             script,
             work,
-            {
-                "CACHE_MATCHED": "swift-linux-stale",
-                "IS_DEFAULT_BRANCH": "false",
-                "SAVE_BASE": "false",
-            },
+            {"CACHE_MATCHED": "swift-linux-stale", "SAVE_BASE": "false"},
         )
         assert int(file_a.stat().st_mtime) > t1
 

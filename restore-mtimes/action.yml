@@ -19,11 +19,6 @@ inputs:
       Matched cache key from actions/cache/restore (empty when no cache was
       restored)
     default: ""
-  is-default-branch:
-    description: >-
-      "true" when running on the default branch so a legacy cache without a
-      base SHA still migrates to git commit timestamps
-    default: "false"
   save-base:
     description: >-
       "true" to record HEAD into cache-base-file before saving the cache,
@@ -39,6 +34,5 @@ runs:
         RESTORE_DIR: ${{ inputs.directory }}
         CACHE_BASE_FILE: ${{ inputs.cache-base-file }}
         CACHE_MATCHED: ${{ inputs.cache-matched }}
-        IS_DEFAULT_BRANCH: ${{ inputs.is-default-branch }}
         SAVE_BASE: ${{ inputs.save-base }}
       run: python3 "$GITHUB_ACTION_PATH/restore-mtimes.py"
