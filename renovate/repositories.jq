@@ -9,6 +9,7 @@
 # $min: the fewest real commits a repository needs.
 # $limit: the most repositories to print, most active first; 0 prints all.
 # $exclude: repositories to leave out, one name per line.
+# $include: repositories to always include even below $min or $limit, one name per line.
 
 # Headlines of automated work: state mirrors, template updates, releases,
 # organization-wide CI changes and dependency bumps.
@@ -40,14 +41,25 @@ def score:
     end;
 
 ($exclude | split("\n") | map(select(length > 0))) as $skip
+| ($include | split("\n") | map(select(length > 0))) as $pin
 | [ .[].data.organization.repositories.nodes[]
     | select(.isMirror | not)
     | select(.defaultBranchRef != null)
-    # A forkctl downstream follows its upstream's dependencies.
-    | select((.mise.text // "") | contains("FORKCTL_MANIFEST") | not)
-    | select((.nameWithOwner | split("/")[1]) | IN($skip[]) | not)
-    | {name: .nameWithOwner, score: score}
-    | select(.score >= $min) ]
-| sort_by(-.score, .name)
-| if $limit > 0 then .[:$limit] else . end
-| .[].name
+    | (.nameWithOwner | split("/")[1]) as $short
+    | select($short | IN($skip[]) | not)
+    | ($short | IN($pin[])) as $always
+    # A forkctl downstream follows its upstream's dependencies unless pinned in $include.
+    | select($always or ((.mise.text // "") | contains("FORKCTL_MANIFEST") | not))
+    | {name: .nameWithOwner, score: score, always: $always} ] as $all
+| (
+    [ $all[] | select(.score >= $min) ]
+    | sort_by(-.score, .name)
+    | if $limit > 0 then .[:$limit] else . end
+    | map(.name)
+  ) as $ranked
+| (
+    [ $all[] | select(.always) | .name ]
+    | map(select(IN($ranked[]) | not))
+    | sort
+  ) as $extra
+| ($ranked + $extra)[]
