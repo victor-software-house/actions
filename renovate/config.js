@@ -22,6 +22,12 @@ const githubLookups = [
 // repository's daily Template check.
 const publicRun = process.env.RENOVATE_VISIBILITY === 'public';
 
+// Shared annotation prefix for `{#- renovate: datasource=... depName=... -#}`
+// or `# renovate: ...` lines in Copier template files. Split across separate
+// matchStrings below so no single RE2 regex repeats a named capture group.
+const templateAnnotation =
+  '(?:\\{#-?|#)\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+?)\\s+depName=(?<depName>[^\\s]+?)(?:\\s+(?:lookupName|packageName)=(?<packageName>[^\\s]+?))?(?:\\s+versioning=(?<versioning>[^\\s]+?))?(?:\\s+extractVersion=(?<extractVersion>[^\\s]+?))?(?:\\s+registryUrl=(?<registryUrl>[^\\s]+?))?\\s*(?:-?#\\})?\\r?\\n\\s*';
+
 module.exports = {
   platform: 'github',
   onboarding: false,
@@ -72,7 +78,9 @@ module.exports = {
         'copier.yml',
       ],
       matchStrings: [
-        '(?:\\{#-?|#)\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+?)\\s+depName=(?<depName>[^\\s]+?)(?:\\s+(?:lookupName|packageName)=(?<packageName>[^\\s]+?))?(?:\\s+versioning=(?<versioning>[^\\s]+?))?(?:\\s+extractVersion=(?<extractVersion>[^\\s]+?))?(?:\\s+registryUrl=(?<registryUrl>[^\\s]+?))?\\s*(?:-?#\\})?\\r?\\n\\s*(?:\\{%-?\\s*set\\s+[A-Za-z0-9_]+\\s*=\\s*"(?<currentValue>[^"]+)"\\s*-?%\\}|(?:"[^"]+"|[A-Za-z0-9_.-]+)\\s*=\\s*"(?<currentValue>[^"]+)"|default:\\s*"(?<currentValue>[^"]+)")',
+        `${templateAnnotation}\\{%-?\\s*set\\s+[A-Za-z0-9_]+\\s*=\\s*"(?<currentValue>[^"]+)"\\s*-?%\\}`,
+        `${templateAnnotation}(?:"[^"]+"|[A-Za-z0-9_.-]+)\\s*=\\s*"(?<currentValue>[^"]+)"`,
+        `${templateAnnotation}default:\\s*"(?<currentValue>[^"]+)"`,
       ],
     },
     {
