@@ -5,5 +5,5 @@ author: victor-software-house
 runs:
   using: composite
   steps:
-    - shell: sh
-      run: '"$GITHUB_ACTION_PATH/delete.sh"'
+    - shell: zsh -f {0}
+      run: '"$GITHUB_ACTION_PATH/delete.zsh"'
