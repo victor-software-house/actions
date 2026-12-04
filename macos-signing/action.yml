@@ -47,8 +47,8 @@ runs:
         OP_ENVIRONMENT_ID: ${{ inputs.environment-id }}
         OP_INTEGRATION_KEY: ${{ inputs.integration-key }}
     - id: import
-      shell: sh
-      run: '"$GITHUB_ACTION_PATH/import.sh"'
+      shell: zsh -ef {0}
+      run: '"$GITHUB_ACTION_PATH/import.zsh"'
       env:
         MACOS_APP_P12_BASE64: ${{ steps.load.outputs.MACOS_APP_P12_BASE64 }}
         MACOS_APP_P12_PASSWORD: ${{ steps.load.outputs.MACOS_APP_P12_PASSWORD }}
