@@ -123,11 +123,21 @@ finding contains {"msg": msg} if {
 
 # --- Rule 2: Intel macOS runners and target triples ---
 
+matrix_without_exclude(job) := object.remove(object.get(job, ["strategy", "matrix"], {}), ["exclude"])
+
 finding contains {"msg": msg, "job": name} if {
 	some name, job in lib.jobs
 	some label in job_labels(job)
 	regex.match(intel_runner_pattern, label)
 	msg := sprintf("job %s uses Intel macOS runner %s; macOS builds must target arm64", [name, label])
+}
+
+finding contains {"msg": msg, "job": name} if {
+	some name, job in lib.jobs
+	some _, value in walk(matrix_without_exclude(job))
+	is_string(value)
+	regex.match(intel_runner_pattern, value)
+	msg := sprintf("job %s matrix includes Intel macOS runner %s; macOS builds must target arm64", [name, value])
 }
 
 finding contains {"msg": msg, "job": name, "step": step} if {
@@ -139,7 +149,7 @@ finding contains {"msg": msg, "job": name, "step": step} if {
 
 finding contains {"msg": msg, "job": name} if {
 	some name, job in lib.jobs
-	some _, value in walk(object.get(job, ["strategy", "matrix"], {}))
+	some _, value in walk(matrix_without_exclude(job))
 	is_string(value)
 	regex.match(intel_target_pattern, value)
 	msg := sprintf("job %s matrix includes Intel target x86_64-apple-darwin; macOS builds must target arm64", [name])
@@ -151,6 +161,15 @@ finding contains {"msg": msg, "job": name} if {
 	is_string(value)
 	regex.match(intel_target_pattern, value)
 	msg := sprintf("job %s with input references Intel target x86_64-apple-darwin; macOS builds must target arm64", [name])
+}
+
+finding contains {"msg": msg, "job": name, "step": step} if {
+	some name, job in lib.jobs
+	some i, step in object.get(job, "steps", [])
+	some _, value in walk(object.get(step, "with", {}))
+	is_string(value)
+	regex.match(intel_target_pattern, value)
+	msg := sprintf("job %s, step %d with input references Intel target x86_64-apple-darwin; macOS builds must target arm64", [name, i + 1])
 }
 
 finding contains {"msg": msg} if {

@@ -55,8 +55,10 @@ if [ -n "${MACOS_PROVISIONING_PROFILE_BASE64:-}" ]; then
   profiles_dir="$HOME/Library/MobileDevice/Provisioning Profiles"
   installed_profile="$profiles_dir/$profile_uuid.provisionprofile"
   mkdir -p "$profiles_dir"
-  cp "$profile_path" "$installed_profile"
-  printf '%s\n' "$installed_profile" > "$dir/installed-profile"
+  if [ ! -e "$installed_profile" ]; then
+    cp "$profile_path" "$installed_profile"
+    printf '%s\n' "$installed_profile" > "$dir/installed-profile"
+  fi
   {
     echo "MACOS_TEAM_ID=$team_id"
     echo "MACOS_PROFILE_UUID=$profile_uuid"

@@ -243,6 +243,55 @@ jobs:
 	denied(wf) == {"workflow env references Intel target x86_64-apple-darwin; macOS builds must target arm64"}
 }
 
+test_intel_runner_in_matrix_fails if {
+	wf := yaml.unmarshal(`
+name: CI
+on: push
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [macos-15-xlarge, macos-15-large]
+    steps:
+      - run: echo ok
+`)
+	denied(wf) == {"job build matrix includes Intel macOS runner macos-15-large; macOS builds must target arm64"}
+}
+
+test_intel_runner_only_in_matrix_exclude_passes if {
+	wf := yaml.unmarshal(`
+name: CI
+on: push
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [macos-15-xlarge]
+        exclude:
+          - os: macos-15-large
+    steps:
+      - run: echo ok
+`)
+	count(denied(wf)) == 0
+}
+
+test_intel_target_in_step_with_fails if {
+	wf := yaml.unmarshal(`
+name: CI
+on: push
+jobs:
+  build:
+    runs-on: xcode-27
+    steps:
+      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9
+        with:
+          targets: x86_64-apple-darwin
+`)
+	denied(wf) == {"job build, step 1 with input references Intel target x86_64-apple-darwin; macOS builds must target arm64"}
+}
+
 test_exception_converts_finding_to_warning if {
 	wf := yaml.unmarshal(`
 name: CI
