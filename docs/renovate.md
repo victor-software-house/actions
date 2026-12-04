@@ -7,6 +7,7 @@ It never merges, and never turns on auto-merge.
 ## Caller
 
 The caller runs weekly and by hand.
+The caller workflow's `schedule` controls when Renovate runs; `renovate/config.js` sets no second internal schedule window, so delayed cron dispatches and manual runs are not skipped.
 A manual run is a dry run unless its `dry-run` input is off:
 
 ```yaml

@@ -57,10 +57,10 @@ module.exports = {
       datasourceTemplate: 'github-release-attachments',
     },
   ],
-  // New update branches open on Monday mornings. Existing branches are still
-  // rebased on other days when they conflict with the base branch. A dry run
-  // ignores the schedule, so it shows every update a scheduled run would make.
-  schedule: process.env.RENOVATE_DRY_RUN ? [] : ['before 9am on monday'],
+  // The caller workflow's cron schedule and manual dispatches control when
+  // Renovate runs. Keeping a second internal schedule window here caused runs
+  // delayed by GitHub Actions past Monday 09:00 America/Sao_Paulo to skip
+  // every update as awaiting schedule.
   rebaseWhen: 'conflicted',
   draftPR: true,
   automerge: false,
