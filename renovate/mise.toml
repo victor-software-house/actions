@@ -28,8 +28,7 @@ description = "Runs Renovate on the repos in RENOVATE_REPOSITORIES"
 depends = ["renovate:install"]
 run = "renovate"
 
-# config.js drops the schedule when RENOVATE_DRY_RUN is set, so a dry run
-# shows every update a scheduled run would make.
+# Reports every update Renovate would open without writing to GitHub.
 [tasks."renovate:dry-run"]
 description = "Reports what Renovate would change, and writes nothing"
 depends = ["renovate:install"]
