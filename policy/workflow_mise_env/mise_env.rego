@@ -7,13 +7,13 @@ package workflow_mise_env
 import data.workflow_lib as lib
 import rego.v1
 
-runs_mise_action(step) if startswith(object.get(step, "uses", ""), "jdx/mise-action@")
+runs_mise_action(step) if startswith(lower(object.get(step, "uses", "")), "jdx/mise-action@")
 
 # The organization's fork of jdx/mise-action, and the organization's mise
 # action, which runs the fork inside it.
-runs_mise_action(step) if startswith(object.get(step, "uses", ""), "victor-software-house/mise-action@")
+runs_mise_action(step) if startswith(lower(object.get(step, "uses", "")), "victor-software-house/mise-action@")
 
-runs_mise_action(step) if startswith(object.get(step, "uses", ""), "victor-software-house/actions/mise@")
+runs_mise_action(step) if startswith(lower(object.get(step, "uses", "")), "victor-software-house/actions/mise@")
 
 runs_mise(step) if runs_mise_action(step)
 
@@ -62,12 +62,14 @@ finding contains {"msg": msg, "job": name, "step": step} if {
 }
 
 # A mise-action step's with.mise_env overrides any env.MISE_ENV for the step
-# and every later step in the job.
+# and every later step in the job. GitHub Actions treats input names
+# case-insensitively, so match any casing of mise_env.
 finding contains {"msg": msg, "job": name, "step": step} if {
 	some name, job in lib.jobs
 	some i, step in object.get(job, "steps", [])
 	runs_mise_action(step)
-	value := object.get(step, ["with", "mise_env"], "")
+	some key, value in object.get(step, "with", {})
+	lower(key) == "mise_env"
 	value != null
 	rendered := trim_space(sprintf("%v", [value]))
 	rendered != ""

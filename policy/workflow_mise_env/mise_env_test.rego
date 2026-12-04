@@ -200,12 +200,24 @@ test_env_i_with_an_assignment_on_a_later_line_fails if {
 test_unset_other_variable_passes if count(denied(ci_workflow("unset OTHER; mise install"))) == 0
 
 # A mise-action step's with.mise_env overrides workflow/job env.MISE_ENV.
-mise_action_with_env(action, input_val) := f.lines(replace(replace(text_with("jdx/mise-action@", action), "permissions:\n  contents: read\n", "permissions:\n  contents: read\nenv:\n  MISE_ENV: ci\n"), "# v4.0.1", sprintf("# v4.0.1\n        with:\n          mise_env: %s", [input_val])))
+mise_action_with_key(action, key, input_val) := f.lines(replace(replace(text_with("jdx/mise-action@", action), "permissions:\n  contents: read\n", "permissions:\n  contents: read\nenv:\n  MISE_ENV: ci\n"), "# v4.0.1", sprintf("# v4.0.1\n        with:\n          %s: %s", [key, input_val])))
+
+mise_action_with_env(action, input_val) := mise_action_with_key(action, "mise_env", input_val)
 
 test_mise_action_with_dev_mise_env_fails if {
 	every action in ["jdx/mise-action@", "victor-software-house/mise-action@", "victor-software-house/actions/mise@"] {
 		denied(mise_action_with_env(action, "dev")) == {"job build, step 2 passes mise_env dev; pass ci"}
 	}
+}
+
+test_mise_action_with_mixed_case_mise_env_fails if {
+	every key in ["MISE_ENV", "Mise_Env"] {
+		denied(mise_action_with_key("victor-software-house/actions/mise@", key, "dev")) == {"job build, step 2 passes mise_env dev; pass ci"}
+	}
+}
+
+test_mise_action_with_mixed_case_uses_and_dev_mise_env_fails if {
+	denied(mise_action_with_key("Victor-Software-House/Actions/mise@", "MISE_ENV", "dev")) == {"job build, step 2 passes mise_env dev; pass ci"}
 }
 
 test_mise_action_with_ci_mise_env_passes if {
