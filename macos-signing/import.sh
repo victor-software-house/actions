@@ -15,7 +15,7 @@ security unlock-keychain -p "$password" "$keychain"
 
 identity() {
   printf %s "$1" | base64 --decode > "$dir/identity.p12"
-  security import "$dir/identity.p12" -k "$keychain" -f pkcs12 -P "$2" -T /usr/bin/codesign -T /usr/bin/productbuild
+  security import "$dir/identity.p12" -k "$keychain" -f pkcs12 -P "$2" -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/security
   rm "$dir/identity.p12"
 }
 identity "${MACOS_APP_P12_BASE64:?the Environment lacks MACOS_APP_P12_BASE64}" "$MACOS_APP_P12_PASSWORD"
@@ -52,13 +52,16 @@ if [ -n "${MACOS_PROVISIONING_PROFILE_BASE64:-}" ]; then
       exit 1
       ;;
   esac
-  profiles_dir="$HOME/Library/MobileDevice/Provisioning Profiles"
-  installed_profile="$profiles_dir/$profile_uuid.provisionprofile"
-  mkdir -p "$profiles_dir"
-  if [ ! -e "$installed_profile" ]; then
-    cp "$profile_path" "$installed_profile"
-    printf '%s\n' "$installed_profile" > "$dir/installed-profile"
-  fi
+  for profiles_dir in \
+    "$HOME/Library/MobileDevice/Provisioning Profiles" \
+    "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+    installed_profile="$profiles_dir/$profile_uuid.provisionprofile"
+    mkdir -p "$profiles_dir"
+    if [ ! -e "$installed_profile" ]; then
+      cp "$profile_path" "$installed_profile"
+      printf '%s\n' "$installed_profile" >> "$dir/installed-profile"
+    fi
+  done
   {
     echo "MACOS_TEAM_ID=$team_id"
     echo "MACOS_PROFILE_UUID=$profile_uuid"
