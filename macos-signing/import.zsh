@@ -76,6 +76,10 @@ setopt errexit nounset pipefail
     print -u2 -- "provisioning profile has invalid UUID: $profile_uuid"
     return 1
   fi
+  if [[ ! $team_id =~ '^[A-Z0-9]{10}$' ]]; then
+    print -u2 -- "provisioning profile has invalid TeamIdentifier: $team_id"
+    return 1
+  fi
 
   local -a profiles_dirs=(
     "$HOME/Library/MobileDevice/Provisioning Profiles"
