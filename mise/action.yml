@@ -29,6 +29,9 @@ inputs:
   working_directory:
     description: The directory that mise runs in
     default: ""
+  mise_env:
+    description: The mise environments to load as MISE_ENV; empty leaves MISE_ENV unchanged
+    default: ""
   cache:
     description: Read and write the tools cache; "false" turns it off
     default: "true"
@@ -145,10 +148,11 @@ runs:
     # (the binary, SHASUMS256.txt, its signature and the packslip), after it
     # restores the tools cache, so a cache hit downloads nothing. It falls
     # back to GitHub with a warning when the mirror fails.
-    - uses: victor-software-house/mise-action@a8e00ff954888fde747320eba3fe65e6246d24ad # v5.2.7.1
+    - uses: victor-software-house/mise-action@625ebcaf7be4a409df520cecb04b7a5c038a071d # v5.5.0.1
       with:
         version: ${{ inputs.version }}
         working_directory: ${{ inputs.working_directory }}
+        mise_env: ${{ inputs.mise_env }}
         install: ${{ inputs.install }}
         install_args: ${{ inputs.install_args }}
         cache: ${{ inputs.cache }}

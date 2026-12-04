@@ -63,6 +63,7 @@ A run on the default branch saves the cache that pull requests read.
 | `install` | `true` | `false` only sets mise up |
 | `install_args` | empty | Arguments for `mise install`, such as one job's tools |
 | `working_directory` | empty | The directory mise runs in |
+| `mise_env` | empty | The mise environments to load as `MISE_ENV`; empty leaves `MISE_ENV` unchanged |
 | `cache` | `true` | `false` turns the tools cache off |
 | `cache_key` | empty | The cache key template; empty takes the fork's default |
 | `cache_save_post` | `true` | Saves the cache after the job; `false` saves it right after the install |
