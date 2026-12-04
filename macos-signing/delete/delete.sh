@@ -2,6 +2,12 @@
 # Runs pass or fail, so it continues past a missing keychain.
 set -u
 dir="${RUNNER_TEMP:?run only in a GitHub Actions job}/signing"
+if [ -f "$dir/installed-profile" ]; then
+  installed_profile=$(cat "$dir/installed-profile")
+  if [ -n "$installed_profile" ]; then
+    rm -f "$installed_profile"
+  fi
+fi
 security list-keychains -d user -s login.keychain-db
 security default-keychain -d user -s login.keychain-db
 security delete-keychain "$dir/signing.keychain-db"

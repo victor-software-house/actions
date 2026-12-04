@@ -33,3 +33,38 @@ printf %s "${NOTARY_KEY_P8_BASE64:?the Environment lacks NOTARY_KEY_P8_BASE64}" 
   echo "NOTARY_KEY_ID=$NOTARY_KEY_ID"
   echo "NOTARY_ISSUER_ID=$NOTARY_ISSUER_ID"
 } >> "$GITHUB_ENV"
+
+if [ -n "${MACOS_PROVISIONING_PROFILE_BASE64:-}" ]; then
+  profile_path="$dir/profile.provisionprofile"
+  plist_path="$dir/profile.plist"
+  printf %s "$MACOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$profile_path"
+  security cms -D -i "$profile_path" > "$plist_path"
+  team_id=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$plist_path")
+  profile_uuid=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$plist_path")
+  rm -f "$plist_path"
+  if [ -z "$team_id" ] || [ -z "$profile_uuid" ]; then
+    echo "provisioning profile lacks TeamIdentifier or UUID" >&2
+    exit 1
+  fi
+  case "$profile_uuid" in
+    */*|*..*|*[!A-Za-z0-9-]*)
+      echo "provisioning profile has invalid UUID: $profile_uuid" >&2
+      exit 1
+      ;;
+  esac
+  profiles_dir="$HOME/Library/MobileDevice/Provisioning Profiles"
+  installed_profile="$profiles_dir/$profile_uuid.provisionprofile"
+  mkdir -p "$profiles_dir"
+  cp "$profile_path" "$installed_profile"
+  printf '%s\n' "$installed_profile" > "$dir/installed-profile"
+  {
+    echo "MACOS_TEAM_ID=$team_id"
+    echo "MACOS_PROFILE_UUID=$profile_uuid"
+    echo "MACOS_PROFILE_PATH=$profile_path"
+  } >> "$GITHUB_ENV"
+  {
+    echo "team-id=$team_id"
+    echo "profile-uuid=$profile_uuid"
+    echo "profile-path=$profile_path"
+  } >> "$GITHUB_OUTPUT"
+fi

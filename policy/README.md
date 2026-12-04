@@ -14,6 +14,7 @@ A repository picks the rules it runs.
 | `workflow_pins` | Every `uses:` names a full commit SHA and a version comment |
 | `workflow_mise_env` | Every step that runs mise loads the `ci` profile |
 | `workflow_scripts` | Every step runs one command, and its logic lives in a mise task or the tool |
+| `workflow_macos_signing` | macOS jobs ban ad-hoc signing and Intel targets, and wrap signing or notarization with `actions/macos-signing` |
 | `mise_task_layout` | Mise configs and tasks follow the unified layout with no nested `mise run/x/exec` or `&&` chains |
 
 ### workflow_drafts
@@ -98,6 +99,15 @@ A reusable workflow runs in the caller's checkout, so its own repository's mise 
 - A setting that must act before mise loads the caller's config is computed once in the first job and passed on the same way.
 
 A step that cannot be one command yet takes a step exception that names its job, its step and a reason.
+
+### workflow_macos_signing
+
+Checks macOS signing and architecture rules on workflows:
+
+- Rejects ad-hoc `codesign` identities (`-s -`, `-s-`, `-fs -`, `-fs-`, `--sign -`, `--sign=-`) and `CODE_SIGN_IDENTITY=-`.
+- Rejects Intel macOS runners (`macos-13`, `macos-*-intel`, `macos-*-large`; `-xlarge` is `arm64`) and `x86_64-apple-darwin` target triples.
+- Requires signing or notarization jobs to declare an `environment`, run `victor-software-house/actions/macos-signing@<sha>` first, and run `victor-software-house/actions/macos-signing/delete@<sha>` under `if: always()`.
+- Exempts read-only checks (`codesign --verify`, `codesign -d`, `codesign --display`).
 
 ### mise_task_layout
 

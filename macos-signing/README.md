@@ -56,7 +56,10 @@ A pull request from a fork gets no secret, so it cannot reach the action.
   `codesign` takes the first matching identity in the search list, whatever `--keychain` names.
 - It writes the notary key to a private file.
   It sets `NOTARY_KEY_PATH`, `NOTARY_KEY_ID` and `NOTARY_ISSUER_ID` for the next steps.
-- `macos-signing/delete` restores the login keychain, and deletes the temporary keychain and the key file.
+- When `provisioning-profile` is set, it decodes the profile and reads `TeamIdentifier:0` and `UUID`.
+  It installs the profile under `~/Library/MobileDevice/Provisioning Profiles/`.
+  It sets `MACOS_TEAM_ID`, `MACOS_PROFILE_UUID`, and `MACOS_PROFILE_PATH` in `GITHUB_ENV` and exposes matching step outputs.
+- `macos-signing/delete` restores the login keychain and deletes the temporary keychain, key file, and installed profile.
 
 ## Inputs
 
@@ -66,3 +69,12 @@ A pull request from a fork gets no secret, so it cannot reach the action.
 | `environment-id` | required | The 1Password Environment that stores the signing set, `OP_ENVIRONMENT_ID` |
 | `integration-key` | required | The organization secret `OP_INTEGRATION_KEY`, useless without a matching OIDC token |
 | `installer` | `false` | Also imports the Developer ID Installer identity |
+| `provisioning-profile` | `""` | Base64-encoded Developer ID provisioning profile to decode, install, and inspect |
+
+## Outputs
+
+| Output | Effect |
+|:--|:--|
+| `team-id` | `TeamIdentifier:0` from `provisioning-profile` (also set as `MACOS_TEAM_ID`) |
+| `profile-uuid` | `UUID` from `provisioning-profile` (also set as `MACOS_PROFILE_UUID`) |
+| `profile-path` | Decoded `.provisionprofile` path under `RUNNER_TEMP` (also set as `MACOS_PROFILE_PATH`) |

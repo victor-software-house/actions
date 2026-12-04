@@ -78,3 +78,12 @@ workflow_policy_defaults:
     exempt:
       - file: secrets.yml
         profiles: ["dev,hooks"]
+  macos_signing:
+    # Intel macOS runner labels banned across workflows. macos-*-xlarge
+    # runners are arm64 and do not match -large$.
+    intel_runner_pattern: '^(macos-13|macos-.+-intel|macos-.+-large)$'
+    # Intel macOS target triples banned across workflow steps, envs, and matrices.
+    intel_target_pattern: '(^|[^\w-])x86_64-apple-darwin($|[^\w-])'
+    # Managed signing action prefixes required for jobs that sign or notarize.
+    signing_action: "victor-software-house/actions/macos-signing@"
+    cleanup_action: "victor-software-house/actions/macos-signing/delete@"
