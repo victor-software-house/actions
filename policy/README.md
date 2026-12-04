@@ -57,6 +57,7 @@ A step runs mise when it uses `jdx/mise-action`, the organization's fork or `mis
 
 - The nearest `MISE_ENV` decides: the step's, else the job's, else the workflow's.
   It is `ci`, or starts with `ci,`.
+- A non-empty `with.mise_env` on a mise action step must also name an accepted profile.
 - A run script may not override it: no inline `MISE_ENV=` or `$GITHUB_ENV` assignment, no `mise -E` or `--env`, no unset.
 - `secrets.yml`, the credential scan, may set `dev,hooks`.
 
