@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://docs.renovatebot.com/renovate-schema.json
+# Extra rules loaded through RENOVATE_ADDITIONAL_CONFIG_FILE on public runs.
+
+packageRules:
+  - description: Public Renovate Apps cannot read private Copier templates; each repository's daily Template check handles them.
+    matchManagers:
+      - copier
+    enabled: false

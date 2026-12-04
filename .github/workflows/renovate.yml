@@ -58,6 +58,10 @@ on:
         description: Repository names to include even below min-commits or limit, one per line
         type: string
         default: ""
+      packages-read:
+        description: Request packages read permission on the lookup token for private GitHub Packages and GHCR lookups
+        type: boolean
+        default: false
       dry-run:
         description: Report what Renovate would change, and write nothing
         type: boolean
@@ -236,6 +240,7 @@ jobs:
           private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           permission-contents: read
+          permission-packages: ${{ inputs.packages-read && 'read' || '' }}
 
       - name: Install tools
         uses: victor-software-house/actions/mise@709f38b9fd8a10a921917308bb8abe921182ce26 # main, 2026-11-26
@@ -262,16 +267,29 @@ jobs:
           key: renovate-${{ matrix.name }}-${{ github.run_id }}
           restore-keys: renovate-${{ matrix.name }}-
 
+      - name: Configure read-only lookup tokens
+        if: ${{ inputs.visibility != 'public' }}
+        env:
+          LOOKUP_TOKEN: ${{ steps.lookup-token.outputs.token }}
+          PACKAGES_READ: ${{ inputs.packages-read }}
+        run: |
+          for kind in GIT__REFS GIT__TAGS GITHUB__CHANGELOG GITHUB__RELEASES GITHUB__RELEASE__ATTACHMENTS GITHUB__TAGS GO; do
+            printf 'RENOVATE_%s_GITHUB_COM_TOKEN=%s\n' "$kind" "$LOOKUP_TOKEN" >> "$GITHUB_ENV"
+          done
+          if [ "$PACKAGES_READ" = "true" ]; then
+            printf 'RENOVATE_NPM_NPM_PKG_GITHUB_COM_TOKEN=%s\n' "$LOOKUP_TOKEN" >> "$GITHUB_ENV"
+            printf 'RENOVATE_DOCKER_GHCR_IO_TOKEN=%s\n' "$LOOKUP_TOKEN" >> "$GITHUB_ENV"
+          fi
+
       - name: Run Renovate
         working-directory: renovate
         env:
           RENOVATE_TOKEN: ${{ steps.app-token.outputs.token }}
-          RENOVATE_LOOKUP_TOKEN: ${{ steps.lookup-token.outputs.token }}
           RENOVATE_USERNAME: ${{ steps.app-identity.outputs.username }}
           RENOVATE_GIT_AUTHOR: ${{ steps.app-identity.outputs.git-author }}
-          RENOVATE_CONFIG_FILE: config.js
+          RENOVATE_CONFIG_FILE: config.yaml
+          RENOVATE_ADDITIONAL_CONFIG_FILE: ${{ inputs.visibility == 'public' && 'public.yaml' || '' }}
           RENOVATE_REPOSITORIES: ${{ matrix.repositories }}
-          RENOVATE_VISIBILITY: ${{ inputs.visibility }}
           LOG_LEVEL: info
         run: mise run ${{ inputs.dry-run && 'renovate:dry-run' || 'renovate' }}
 

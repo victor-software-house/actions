@@ -34,3 +34,8 @@ description = "Reports what Renovate would change, and writes nothing"
 depends = ["renovate:install"]
 env = { RENOVATE_DRY_RUN = "full" }
 run = "renovate"
+
+[tasks."renovate:validate"]
+description = "Validates config.yaml and public.yaml against Renovate's schema and RE2"
+depends = ["renovate:install"]
+run = "renovate-config-validator --strict config.yaml public.yaml"

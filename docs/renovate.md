@@ -7,7 +7,7 @@ It never merges, and never turns on auto-merge.
 ## Caller
 
 The caller runs weekly and by hand.
-The caller workflow's `schedule` controls when Renovate runs; `renovate/config.js` sets no second internal schedule window, so delayed cron dispatches and manual runs are not skipped.
+The caller workflow's `schedule` controls when Renovate runs; `renovate/config.yaml` sets no second internal schedule window, so delayed cron dispatches and manual runs are not skipped.
 A manual run is a dry run unless its `dry-run` input is off:
 
 ```yaml
@@ -69,20 +69,24 @@ Nix flake inputs are off, because the runner has no nix.
 
 ## Containerfile and Dockerfile version pins
 
-`renovate/config.js` extends `customManagers:dockerfileVersions`, so any repository in scope can track pinned `ARG` or `ENV` `*_VERSION` variables in a `Dockerfile` or `Containerfile` with a `# renovate: datasource=<datasource> depName=<name>` comment (for example `deb` APT repositories or `github-releases`).
+`renovate/config.yaml` extends `customManagers:dockerfileVersions`, so any repository in scope can track pinned `ARG` or `ENV` `*_VERSION` variables in a `Dockerfile` or `Containerfile` with a `# renovate: datasource=<datasource> depName=<name>` comment (for example `deb` APT repositories or `github-releases`).
 
 For BuildKit `ADD --checksum=sha256:<hex>` downloads from GitHub releases that publish checksum assets, put `# renovate: checksum=sha256 depName=<owner>/<repo>` above `ARG <NAME>_VERSION=<tag>` and `ADD --checksum=sha256:<hex>`.
 The shared custom manager uses `github-release-attachments` to update the version and SHA-256 checksum together.
 
 ## Supply-chain cooldown and template pins
 
-`renovate/config.js` sets `minimumReleaseAge: '3 days'` with `internalChecksFilter: 'strict'`, matching Cargo's publish-age cooldown.
+`renovate/config.yaml` sets `minimumReleaseAge: 3 days` with `internalChecksFilter: strict`, matching Cargo's publish-age cooldown.
 First-party `victor-software-house/*` and `@victor-software-house/*` updates waive the cooldown.
 
 Custom regex managers track template pins in `includes/pins.jinja`, `includes/**/mise.toml.jinja`, `includes/*/package.json.jinja`, `template/**/*mise.dev.toml*.jinja`, and `copier.yml`.
 Pins use `{#- renovate: ... -#}` or `# renovate: ...` annotations (`datasource=...`, `tag-commit`, `git-commit`, or `checksum=sha256`).
 GitHub Actions commit pins in `includes/pins.jinja` and npm versions in `package.json.jinja` match directly.
-A repository that needs narrower version bounds adds a local `renovate.json` override.
+A repository that needs narrower version bounds adds a local `renovate.yaml` or `renovate.json` override.
+
+Public runs load `renovate/public.yaml` through `RENOVATE_ADDITIONAL_CONFIG_FILE` to disable the `copier` manager without a JavaScript config file.
+Private runs pass the read-only lookup token through Renovate's built-in `RENOVATE_<HOSTTYPE>_<HOST>_TOKEN` environment variables.
+Set `packages-read: true` once the Renovate GitHub App grants `packages: read` to add `npm.pkg.github.com` and `ghcr.io` lookup tokens.
 
 ## Token
 
@@ -112,5 +116,6 @@ A repository that needs narrower version bounds adds a local `renovate.json` ove
 | `limit` | `0` | The most repositories to update, most active first; `0` updates every one in scope |
 | `exclude` | empty | Repository names to leave out, one per line |
 | `include` | empty | Repository names to include even below `min-commits` or `limit`, one per line |
+| `packages-read` | `false` | Request `packages: read` on the lookup token and add `npm.pkg.github.com` and `ghcr.io` host rules |
 | `dry-run` | `false` | Report what Renovate would change, and write nothing |
 | `runner` | `ubuntu-slim` | The final runner label for every job |

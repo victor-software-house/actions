@@ -1,0 +1,192 @@
+# yaml-language-server: $schema=https://docs.renovatebot.com/renovate-schema.json
+# Global self-hosted configuration for the Renovate workflow.
+# Every repository in scope inherits this file and may add a local renovate.yaml
+# to override repository-specific rules.
+#
+# Caller workflows control timing; no internal schedule window is set here.
+# Private runs pass read-only lookup tokens via Renovate's host-rule env vars.
+# Public runs load renovate/public.yaml via RENOVATE_ADDITIONAL_CONFIG_FILE.
+
+platform: github
+onboarding: false
+binarySource: global
+repositoryCache: enabled
+minimumReleaseAge: 3 days
+internalChecksFilter: strict
+requireConfig: optional
+
+extends:
+  - config:recommended
+  - :disableDependencyDashboard
+  - :timezone(America/Sao_Paulo)
+  - customManagers:githubActionsVersions
+  - customManagers:dockerfileVersions
+
+customManagers:
+  - description: Update ARG/ENV *_VERSION and BuildKit ADD --checksum=sha256 pairs together.
+    customType: regex
+    managerFilePatterns:
+      - "**/[Dd]ockerfile*"
+      - "**/[Cc]ontainerfile*"
+      - "**/*.[Dd]ockerfile*"
+      - "**/*.[Cc]ontainerfile*"
+    matchStrings:
+      - "# renovate: checksum=sha256 depName=(?<depName>[^\\s]+?)\
+        (?: (?:lookupName|packageName)=(?<packageName>[^\\s]+?))?\
+        (?: versioning=(?<versioning>[^\\s]+?))?\
+        (?: extractVersion=(?<extractVersion>[^\\s]+?))?\
+        (?: registryUrl=(?<registryUrl>[^\\s]+?))?\
+        \\s+(?:ENV|ARG)\\s+[A-Za-z0-9_]+?_VERSION[ =][\"']?(?<currentValue>[^\\s\"']+)[\"']?\
+        \\s+ADD\\s+--checksum=sha256:(?<currentDigest>[a-f0-9]{64})\\s"
+    datasourceTemplate: github-release-attachments
+
+  - description: Update annotated version pins in Copier templates and copier.yml.
+    customType: regex
+    managerFilePatterns:
+      - includes/pins.jinja
+      - includes/**/mise.toml.jinja
+      - template/**/*mise.dev.toml*.jinja
+      - copier.yml
+    matchStrings:
+      - "(?:\\{#-?|#)\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+?)\
+        \\s+depName=(?<depName>[^\\s]+?)\
+        (?:\\s+(?:lookupName|packageName)=(?<packageName>[^\\s]+?))?\
+        (?:\\s+versioning=(?<versioning>[^\\s]+?))?\
+        (?:\\s+extractVersion=(?<extractVersion>[^\\s]+?))?\
+        (?:\\s+registryUrl=(?<registryUrl>[^\\s]+?))?\
+        \\s*(?:-?#\\})?\\r?\\n\\s*\
+        \\{%-?\\s*set\\s+[A-Za-z0-9_]+\\s*=\\s*\"(?<currentValue>[^\"]+)\"\\s*-?%\\}"
+      - "(?:\\{#-?|#)\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+?)\
+        \\s+depName=(?<depName>[^\\s]+?)\
+        (?:\\s+(?:lookupName|packageName)=(?<packageName>[^\\s]+?))?\
+        (?:\\s+versioning=(?<versioning>[^\\s]+?))?\
+        (?:\\s+extractVersion=(?<extractVersion>[^\\s]+?))?\
+        (?:\\s+registryUrl=(?<registryUrl>[^\\s]+?))?\
+        \\s*(?:-?#\\})?\\r?\\n\\s*\
+        (?:\"[^\"]+\"|[A-Za-z0-9_.-]+)\\s*=\\s*\"(?<currentValue>[^\"]+)\""
+      - "(?:\\{#-?|#)\\s*renovate:\\s*datasource=(?<datasource>[^\\s]+?)\
+        \\s+depName=(?<depName>[^\\s]+?)\
+        (?:\\s+(?:lookupName|packageName)=(?<packageName>[^\\s]+?))?\
+        (?:\\s+versioning=(?<versioning>[^\\s]+?))?\
+        (?:\\s+extractVersion=(?<extractVersion>[^\\s]+?))?\
+        (?:\\s+registryUrl=(?<registryUrl>[^\\s]+?))?\
+        \\s*(?:-?#\\})?\\r?\\n\\s*\
+        default:\\s*\"(?<currentValue>[^\"]+)\""
+
+  - description: Update GitHub Actions commit+tag pins declared in includes/pins.jinja.
+    customType: regex
+    managerFilePatterns:
+      - includes/pins.jinja
+    matchStrings:
+      - "\\{%-?\\s*set\\s+[A-Za-z0-9_]+\\s*=\\s*\"\
+        (?<depName>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:/[^@\"]+)?\
+        @(?<currentDigest>[a-f0-9]{40})\\s+#\\s+(?<currentValue>v?[^\\s\"]+)\"\
+        \\s*-?%\\}"
+    datasourceTemplate: github-tags
+
+  - description: Update paired *_commit and *_version tag pins in includes/pins.jinja.
+    customType: regex
+    managerFilePatterns:
+      - includes/pins.jinja
+    matchStrings:
+      - "\\{#-?\\s*renovate:\\s*tag-commit\\s+depName=(?<depName>[^\\s]+?)\\s*-?#\\}\
+        \\r?\\n\\{%-?\\s*set\\s+[A-Za-z0-9_]+_commit\\s*=\\s*\"(?<currentDigest>[a-f0-9]{40})\"\\s*-?%\\}\
+        \\r?\\n\\{%-?\\s*set\\s+[A-Za-z0-9_]+_version\\s*=\\s*\"(?<currentValue>v?[^\\s\"]+)\"\\s*-?%\\}"
+    datasourceTemplate: github-tags
+
+  - description: Update GitHub release asset URL and *_sha256 pairs together in includes/pins.jinja.
+    customType: regex
+    managerFilePatterns:
+      - includes/pins.jinja
+    matchStrings:
+      - "\\{#-?\\s*renovate:\\s*checksum=sha256\\s+depName=(?<depName>[^\\s]+?)\\s*-?#\\}\
+        \\r?\\n\\{%-?\\s*set\\s+[A-Za-z0-9_]+\\s*=\\s*\"https://github\\.com/[^/]+/[^/]+/releases/download/\
+        (?<currentValue>[^/]+)/[^\"]+\"\\s*-?%\\}\
+        \\r?\\n\\{%-?\\s*set\\s+[A-Za-z0-9_]+_sha256\\s*=\\s*\"(?<currentDigest>[a-f0-9]{64})\"\\s*-?%\\}"
+    datasourceTemplate: github-release-attachments
+
+  - description: Update branch-tracking 40-hex commit SHA pins in includes/pins.jinja.
+    customType: regex
+    managerFilePatterns:
+      - includes/pins.jinja
+    matchStrings:
+      - "\\{#-?\\s*renovate:\\s*git-commit\\s+depName=(?<depName>[^\\s]+?)\
+        \\s+branch=(?<currentValue>[^\\s]+?)\\s*-?#\\}\
+        \\r?\\n\\{%-?\\s*set\\s+[A-Za-z0-9_]+_commit\\s*=\\s*\"(?<currentDigest>[a-f0-9]{40})\"\\s*-?%\\}"
+    datasourceTemplate: git-refs
+
+  - description: Update pinned npm dependencies inside Jinja package.json.jinja templates.
+    customType: regex
+    managerFilePatterns:
+      - includes/*/package.json.jinja
+    matchStrings:
+      - "\"(?<depName>(?:@[a-z0-9-~][a-z0-9-._~]*/)?[a-z0-9-~][a-z0-9-._~]*)\":\
+        \\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)\""
+    datasourceTemplate: npm
+
+rebaseWhen: conflicted
+draftPR: true
+automerge: false
+platformAutomerge: false
+dependencyDashboard:
+  enabled: false
+
+packageRules:
+  - description: First-party organization packages and tools ship without waiting 3 days.
+    matchPackageNames:
+      - /^victor-software-house\//
+      - /^@victor-software-house\//
+    minimumReleaseAge: null
+
+  - description: Branch-tracked git-refs commits carry no release timestamp cooldown.
+    matchDatasources:
+      - git-refs
+    minimumReleaseAge: null
+
+  - matchManagers:
+      - github-actions
+    groupName: GitHub Actions
+
+  - matchManagers:
+      - mise
+    groupName: mise tools
+
+  - matchManagers:
+      - cargo
+    groupName: Cargo dependencies
+
+  - matchManagers:
+      - bun
+      - npm
+    groupName: npm dependencies
+
+  - matchManagers:
+      - custom.regex
+    matchFileNames:
+      - includes/**
+      - template/**
+      - copier.yml
+    groupName: Template pins
+
+  - description: Skip the package version field in package.json.jinja.
+    matchManagers:
+      - custom.regex
+    matchFileNames:
+      - includes/*/package.json.jinja
+    matchPackageNames:
+      - version
+    enabled: false
+
+  - description: Private GitHub Packages lookups stay off until packages read is enabled on the App.
+    matchManagers:
+      - custom.regex
+    matchFileNames:
+      - includes/*/package.json.jinja
+    matchPackageNames:
+      - /^@victor-software-house\//
+    enabled: false
+
+  - description: Refreshing flake.lock needs nix, which the ubuntu-slim runner lacks.
+    matchManagers:
+      - nix
+    enabled: false
