@@ -57,10 +57,6 @@ module.exports = {
       datasourceTemplate: 'github-release-attachments',
     },
   ],
-  // The caller workflow's cron schedule and manual dispatches control when
-  // Renovate runs. Keeping a second internal schedule window here caused runs
-  // delayed by GitHub Actions past Monday 09:00 America/Sao_Paulo to skip
-  // every update as awaiting schedule.
   rebaseWhen: 'conflicted',
   draftPR: true,
   automerge: false,
