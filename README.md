@@ -15,6 +15,7 @@ Each piece lives here once, and every repository that uses it pins one commit.
 | `post-oidc-token/` | An action that posts the job's OIDC token to a URL, with the URL as its audience, in up to five attempts | [post-oidc-token](post-oidc-token/README.md) |
 | `publish-task-groups/` | An action that publishes each task group of a repository as a one-layer OCI artifact on GHCR when its content changed | [publish-task-groups](publish-task-groups/README.md) |
 | `macos-signing/` | Actions that load and remove the macOS signing identities | [macos-signing](macos-signing/README.md) |
+| `musl-tools/` | An action that installs a native Linux musl C compiler and exports `CC_<triple>` | [musl-tools](musl-tools/README.md) |
 | `.github/workflows/rust-ci.yml` | A reusable workflow: Rust build, tests and checks behind one `Verify` job | [Rust CI](docs/rust-ci.md) |
 | `.github/workflows/bun-ci.yml` | A reusable workflow: a Bun repository's `mise run verify` behind one `Verify` job | [Bun CI](docs/bun-ci.md) |
 | `.github/workflows/mise-tasks-ci.yml` | A reusable workflow: a task-group repository's `mise run verify` behind one `Verify` job, and a `Publish` job that pushes each changed group to GHCR | [Mise tasks CI](docs/mise-tasks-ci.md) |
