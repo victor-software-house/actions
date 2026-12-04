@@ -55,6 +55,7 @@ It then ranks the rest by their real commits on the default branch in the last 3
 
 A repository needs `min-commits` real commits.
 With `limit` above 0, only that many of the most active repositories run.
+Repositories named in `include` always run regardless of `min-commits` or `limit`, unless also listed in `exclude`.
 
 ## Jobs
 
@@ -72,6 +73,16 @@ Nix flake inputs are off, because the runner has no nix.
 
 For BuildKit `ADD --checksum=sha256:<hex>` downloads from GitHub releases that publish checksum assets, put `# renovate: checksum=sha256 depName=<owner>/<repo>` above `ARG <NAME>_VERSION=<tag>` and `ADD --checksum=sha256:<hex>`.
 The shared custom manager uses `github-release-attachments` to update the version and SHA-256 checksum together.
+
+## Supply-chain cooldown and template pins
+
+`renovate/config.js` sets `minimumReleaseAge: '3 days'` with `internalChecksFilter: 'strict'`, matching Cargo's publish-age cooldown.
+First-party `victor-software-house/*` and `@victor-software-house/*` updates waive the cooldown.
+
+Custom regex managers track template pins in `includes/pins.jinja`, `includes/**/mise.toml.jinja`, `includes/*/package.json.jinja`, `template/**/*mise.dev.toml*.jinja`, and `copier.yml`.
+Pins use `{#- renovate: ... -#}` or `# renovate: ...` annotations (`datasource=...`, `tag-commit`, `git-commit`, or `checksum=sha256`).
+GitHub Actions commit pins in `includes/pins.jinja` and npm versions in `package.json.jinja` match directly.
+A repository that needs narrower version bounds adds a local `renovate.json` override.
 
 ## Token
 
@@ -100,5 +111,6 @@ The shared custom manager uses `github-release-attachments` to update the versio
 | `min-commits` | `2` | The fewest real commits in 30 days that put a repository in scope |
 | `limit` | `0` | The most repositories to update, most active first; `0` updates every one in scope |
 | `exclude` | empty | Repository names to leave out, one per line |
+| `include` | empty | Repository names to include even below `min-commits` or `limit`, one per line |
 | `dry-run` | `false` | Report what Renovate would change, and write nothing |
 | `runner` | `ubuntu-slim` | The final runner label for every job |

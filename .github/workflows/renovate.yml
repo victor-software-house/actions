@@ -54,6 +54,10 @@ on:
         description: Repository names to leave out, one per line
         type: string
         default: ""
+      include:
+        description: Repository names to include even below min-commits or limit, one per line
+        type: string
+        default: ""
       dry-run:
         description: Report what Renovate would change, and write nothing
         type: boolean
@@ -150,6 +154,7 @@ jobs:
           RENOVATE_MIN_COMMITS: ${{ inputs.min-commits }}
           RENOVATE_LIMIT: ${{ inputs.limit }}
           RENOVATE_EXCLUDE: ${{ inputs.exclude }}
+          RENOVATE_INCLUDE: ${{ inputs.include }}
         # An assignment, so a failing task fails the step.
         run: |
           matrix=$(mise run --quiet renovate:matrix)
