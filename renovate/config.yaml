@@ -11,6 +11,7 @@ platform: github
 onboarding: false
 binarySource: global
 repositoryCache: enabled
+detectHostRulesFromEnv: true
 minimumReleaseAge: 3 days
 internalChecksFilter: strict
 requireConfig: optional

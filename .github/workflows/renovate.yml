@@ -288,7 +288,7 @@ jobs:
           RENOVATE_USERNAME: ${{ steps.app-identity.outputs.username }}
           RENOVATE_GIT_AUTHOR: ${{ steps.app-identity.outputs.git-author }}
           RENOVATE_CONFIG_FILE: config.yaml
-          RENOVATE_ADDITIONAL_CONFIG_FILE: ${{ inputs.visibility == 'public' && 'public.yaml' || '' }}
+          RENOVATE_ADDITIONAL_CONFIG_FILE: ${{ inputs.visibility == 'public' && 'public.yaml' || (inputs.packages-read && 'packages-read.yaml' || '') }}
           RENOVATE_REPOSITORIES: ${{ matrix.repositories }}
           LOG_LEVEL: info
         run: mise run ${{ inputs.dry-run && 'renovate:dry-run' || 'renovate' }}

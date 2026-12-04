@@ -36,6 +36,6 @@ env = { RENOVATE_DRY_RUN = "full" }
 run = "renovate"
 
 [tasks."renovate:validate"]
-description = "Validates config.yaml and public.yaml against Renovate's schema and RE2"
+description = "Validates Renovate YAML configs against Renovate's schema and RE2"
 depends = ["renovate:install"]
-run = "renovate-config-validator --strict config.yaml public.yaml"
+run = "renovate-config-validator --strict config.yaml public.yaml packages-read.yaml"

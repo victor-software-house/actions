@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://docs.renovatebot.com/renovate-schema.json
+# Extra rules loaded through RENOVATE_ADDITIONAL_CONFIG_FILE when packages-read
+# is enabled on a private run.
+
+packageRules:
+  - description: Re-enable first-party GitHub Packages lookups in package.json.jinja when packages read is granted.
+    matchManagers:
+      - custom.regex
+    matchFileNames:
+      - includes/*/package.json.jinja
+    matchPackageNames:
+      - /^@victor-software-house\//
+    registryUrls:
+      - https://npm.pkg.github.com
+    enabled: true
