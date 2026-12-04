@@ -1,7 +1,7 @@
 name: macOS signing
 description: >-
-  Load the CI Developer ID identities and the notary key from 1Password
-  Credential Broker into a temporary keychain; macos-signing/delete removes it
+  Load the CI Developer ID identities, notary key, and optional provisioning
+  profile into a temporary keychain; macos-signing/delete removes them
 author: victor-software-house
 
 inputs:
@@ -17,6 +17,20 @@ inputs:
   installer:
     description: Also import the Developer ID Installer identity, for productbuild
     default: "false"
+  provisioning-profile:
+    description: Optional base64-encoded Developer ID provisioning profile to install and inspect
+    default: ""
+
+outputs:
+  team-id:
+    description: TeamIdentifier extracted from provisioning-profile, empty when omitted
+    value: ${{ steps.import.outputs.team-id }}
+  profile-uuid:
+    description: UUID extracted from provisioning-profile, empty when omitted
+    value: ${{ steps.import.outputs.profile-uuid }}
+  profile-path:
+    description: Temporary path to the decoded provisioning profile, empty when omitted
+    value: ${{ steps.import.outputs.profile-path }}
 
 runs:
   using: composite
@@ -32,13 +46,15 @@ runs:
         OP_WORKLOAD_ID: ${{ inputs.workload-id }}
         OP_ENVIRONMENT_ID: ${{ inputs.environment-id }}
         OP_INTEGRATION_KEY: ${{ inputs.integration-key }}
-    - shell: sh
+    - id: import
+      shell: sh
       run: '"$GITHUB_ACTION_PATH/import.sh"'
       env:
         MACOS_APP_P12_BASE64: ${{ steps.load.outputs.MACOS_APP_P12_BASE64 }}
         MACOS_APP_P12_PASSWORD: ${{ steps.load.outputs.MACOS_APP_P12_PASSWORD }}
         MACOS_INSTALLER_P12_BASE64: ${{ inputs.installer == 'true' && steps.load.outputs.MACOS_INSTALLER_P12_BASE64 || '' }}
         MACOS_INSTALLER_P12_PASSWORD: ${{ inputs.installer == 'true' && steps.load.outputs.MACOS_INSTALLER_P12_PASSWORD || '' }}
+        MACOS_PROVISIONING_PROFILE_BASE64: ${{ inputs.provisioning-profile }}
         NOTARY_KEY_P8_BASE64: ${{ steps.load.outputs.NOTARY_KEY_P8_BASE64 }}
         NOTARY_KEY_ID: ${{ steps.load.outputs.NOTARY_KEY_ID }}
         NOTARY_ISSUER_ID: ${{ steps.load.outputs.NOTARY_ISSUER_ID }}
