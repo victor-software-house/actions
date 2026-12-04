@@ -1,0 +1,35 @@
+name: musl C toolchain
+description: >-
+  Ensure a native musl C compiler is available for a Linux `-musl` target
+  triple and export `CC_<triple>` through `GITHUB_ENV` unless already set
+author: victor-software-house
+
+inputs:
+  triple:
+    description: Rust target triple ending in `-musl`, such as `x86_64-unknown-linux-musl`
+    required: true
+  cc:
+    description: C compiler executable to verify and export in `CC_<triple>`
+    default: musl-gcc
+  packages:
+    description: Space-separated apt packages to install when `cc` is absent from `PATH` (empty disables apt installation)
+    default: musl-tools
+
+outputs:
+  env-var:
+    description: The `CC_<triple>` environment variable name derived from `triple`
+    value: ${{ steps.setup.outputs.env-var }}
+  cc:
+    description: Effective C compiler exported for `triple` (empty when skipped)
+    value: ${{ steps.setup.outputs.cc }}
+
+runs:
+  using: composite
+  steps:
+    - id: setup
+      shell: sh
+      run: '"$GITHUB_ACTION_PATH/setup.sh"'
+      env:
+        MUSL_TRIPLE: ${{ inputs.triple }}
+        MUSL_CC: ${{ inputs.cc }}
+        MUSL_PACKAGES: ${{ inputs.packages }}
