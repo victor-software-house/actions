@@ -198,3 +198,22 @@ test_env_i_with_an_assignment_on_a_later_line_fails if {
 }
 
 test_unset_other_variable_passes if count(denied(ci_workflow("unset OTHER; mise install"))) == 0
+
+# A mise-action step's with.mise_env overrides workflow/job env.MISE_ENV.
+mise_action_with_env(action, input_val) := f.lines(replace(replace(text_with("jdx/mise-action@", action), "permissions:\n  contents: read\n", "permissions:\n  contents: read\nenv:\n  MISE_ENV: ci\n"), "# v4.0.1", sprintf("# v4.0.1\n        with:\n          mise_env: %s", [input_val])))
+
+test_mise_action_with_dev_mise_env_fails if {
+	every action in ["jdx/mise-action@", "victor-software-house/mise-action@", "victor-software-house/actions/mise@"] {
+		denied(mise_action_with_env(action, "dev")) == {"job build, step 2 passes mise_env dev; pass ci"}
+	}
+}
+
+test_mise_action_with_ci_mise_env_passes if {
+	every value in ["ci", "ci,release", "${{ inputs.mise-env }}", `""`] {
+		count(denied(mise_action_with_env("victor-software-house/actions/mise@", value))) == 0
+	}
+}
+
+test_mise_action_with_null_mise_env_passes if {
+	count(denied(mise_action_with_env("victor-software-house/actions/mise@", ""))) == 0
+}

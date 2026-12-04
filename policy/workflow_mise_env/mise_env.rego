@@ -7,13 +7,15 @@ package workflow_mise_env
 import data.workflow_lib as lib
 import rego.v1
 
-runs_mise(step) if startswith(object.get(step, "uses", ""), "jdx/mise-action@")
+runs_mise_action(step) if startswith(object.get(step, "uses", ""), "jdx/mise-action@")
 
 # The organization's fork of jdx/mise-action, and the organization's mise
 # action, which runs the fork inside it.
-runs_mise(step) if startswith(object.get(step, "uses", ""), "victor-software-house/mise-action@")
+runs_mise_action(step) if startswith(object.get(step, "uses", ""), "victor-software-house/mise-action@")
 
-runs_mise(step) if startswith(object.get(step, "uses", ""), "victor-software-house/actions/mise@")
+runs_mise_action(step) if startswith(object.get(step, "uses", ""), "victor-software-house/actions/mise@")
+
+runs_mise(step) if runs_mise_action(step)
 
 # Any step whose script names the word mise runs it, wherever it stands: after
 # a shell keyword, a wrapper and its flags, a quote, a backtick or a path. A
@@ -57,6 +59,20 @@ finding contains {"msg": msg, "job": name, "step": step} if {
 	runs_mise(step)
 	not accepted(effective(job, step))
 	msg := sprintf("job %s, step %d runs mise without MISE_ENV=%s in its own, its job's or the workflow's env", [name, i + 1, concat(" or ", profiles)])
+}
+
+# A mise-action step's with.mise_env overrides any env.MISE_ENV for the step
+# and every later step in the job.
+finding contains {"msg": msg, "job": name, "step": step} if {
+	some name, job in lib.jobs
+	some i, step in object.get(job, "steps", [])
+	runs_mise_action(step)
+	value := object.get(step, ["with", "mise_env"], "")
+	value != null
+	rendered := trim_space(sprintf("%v", [value]))
+	rendered != ""
+	not accepted(rendered)
+	msg := sprintf("job %s, step %d passes mise_env %v; pass %s", [name, i + 1, value, concat(" or ", profiles)])
 }
 
 # A job that calls a reusable workflow and passes it a mise-env input, as
