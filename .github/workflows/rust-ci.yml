@@ -617,7 +617,7 @@ jobs:
       # force MBX_REMOTE_MODE=read-only so none of them writes.
       - &publish-mbx-cache
         name: Cache builds with mbx
-        if: ${{ !inputs.cache-volume && env.MBX_NEEDED != 'false' }}
+        if: ${{ env.MBX_NEEDED == 'true' || (!inputs.cache-volume && env.MBX_NEEDED != 'false') }}
         continue-on-error: true
         timeout-minutes: 3
         uses: victor-software-house/actions/mbx-cache@18eca94f2ff7d434bbb736f0ff355bf7b284fc57 # main, 2026-12-02
