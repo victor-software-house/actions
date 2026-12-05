@@ -40,4 +40,4 @@ runs:
         OWNER: ${{ inputs.owner }}
         SOURCE: ${{ inputs.source }}
         TOKEN: ${{ inputs.token }}
-      run: "$GITHUB_ACTION_PATH/publish.sh"
+      run: '"$GITHUB_ACTION_PATH/publish.sh"'
