@@ -28,4 +28,4 @@ runs:
         PERF_MANIFEST_PATH: ${{ inputs.manifest-path }}
         PERF_RUSTFMT_TOOLCHAIN: ${{ inputs.rustfmt-toolchain }}
         NUSHELL_VERSION: ${{ inputs.nushell-version }}
-      run: '"$GITHUB_ACTION_PATH/../run-nu.sh" perf-check.nu'
+      run: '"${GITHUB_ACTION_PATH%/*}/run-nu.sh" perf-check.nu'

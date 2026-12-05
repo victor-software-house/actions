@@ -1,23 +1,26 @@
 # Pure helpers for Gungraun + Valgrind sharded Rust performance checks.
 
-export def fmt-fixed [val: float, digits: int = 2]: nothing -> string {
+export def env-or [name: string, fallback: string]: nothing -> string {
+    let raw = ($env | get -o $name | default "")
+    if ($raw | is-empty) { $fallback } else { $raw }
+}
+
+def fmt-decimal [val: float, digits: int, plus: string]: nothing -> string {
     let factor = (10 ** $digits)
     let scaled = (($val * $factor) | math round | into int)
-    let sign = if $scaled < 0 { "-" } else { "" }
+    let sign = if $scaled < 0 { "-" } else { $plus }
     let abs_val = ($scaled | math abs)
     let whole = ($abs_val // $factor)
     let frac = ($abs_val mod $factor | into string | fill -a right -c "0" -w $digits)
     $"($sign)($whole).($frac)"
 }
 
+export def fmt-fixed [val: float, digits: int = 2]: nothing -> string {
+    fmt-decimal $val $digits ""
+}
+
 export def fmt-signed [val: float, digits: int = 3]: nothing -> string {
-    let factor = (10 ** $digits)
-    let scaled = (($val * $factor) | math round | into int)
-    let sign = if $scaled < 0 { "-" } else { "+" }
-    let abs_val = ($scaled | math abs)
-    let whole = ($abs_val // $factor)
-    let frac = ($abs_val mod $factor | into string | fill -a right -c "0" -w $digits)
-    $"($sign)($whole).($frac)"
+    fmt-decimal $val $digits "+"
 }
 
 def sanitize-segment [raw: string]: nothing -> string {
@@ -92,7 +95,7 @@ export def select-shard [
     | each {|e| { bench: $e.item.bench, id: $e.item.id } }
 }
 
-export def extract-metrics [jsonl_text: string]: nothing -> record<tool: string, base_ir: float, head_ir: float, cycles: float, l1_hit: float, dhat_bytes: float, dhat_blocks: int> {
+export def extract-metrics [jsonl_text: string]: nothing -> record {
     let fallback = {
         tool: "none"
         base_ir: 0.0
@@ -123,7 +126,7 @@ export def extract-metrics [jsonl_text: string]: nothing -> record<tool: string,
 export def format-row [
     bench: string
     id: string
-    metrics: record<tool: string, base_ir: float, head_ir: float, cycles: float, l1_hit: float, dhat_bytes: float, dhat_blocks: int>
+    metrics: record
     status: string
 ]: nothing -> record {
     let delta = if $metrics.base_ir > 0.0 {
@@ -178,5 +181,5 @@ export def render-summary [
 ]: nothing -> string {
     let params = "(" + $"tolerance ($tolerance)%, cache-sim=($cache_sim)" + ")"
     let table = ($rows | to md --pretty)
-    $"### Rust Perf Shard ($shard) ($params)\n\n($table)"
+    [$"### Rust Perf Shard ($shard) ($params)" "" $table] | str join "\n"
 }

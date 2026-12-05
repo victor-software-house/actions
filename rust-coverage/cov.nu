@@ -256,9 +256,9 @@ export def format-floor [floor: float]: nothing -> string {
 }
 
 export def render-summary [
-    totals: record<lines: record<covered: int, count: int, percent: float>, regions: record<covered: int, count: int, percent: float>, functions: record<covered: int, count: int, percent: float>>
+    totals: record
     floors: record<lines: float, regions: float, diff: float>
-    diff: record<checked: bool, covered: int, total: int, percent: float, uncovered: list<string>>
+    diff: record
 ]: nothing -> string {
     mut rows = [
         {
@@ -300,13 +300,22 @@ export def render-summary [
     }
 
     let table = ($rows | to md --pretty)
-    mut md = $"### Rust Coverage Summary\n\n($table)"
+    mut parts = ["### Rust Coverage Summary" "" $table]
 
     if not ($diff.uncovered | is-empty) {
-        let details_head = "<details><summary>Uncovered changed lines (up to 25)</summary>"
-        let list_body = ($diff.uncovered | str join "\n")
-        $md = $"($md)\n\n($details_head)\n\n~~~\n($list_body)\n~~~\n</details>"
+        $parts = (
+            $parts
+            | append [
+                ""
+                "<details><summary>Uncovered changed lines (up to 25)</summary>"
+                ""
+                "~~~"
+                ($diff.uncovered | str join "\n")
+                "~~~"
+                "</details>"
+            ]
+        )
     }
 
-    $md
+    $parts | str join "\n"
 }

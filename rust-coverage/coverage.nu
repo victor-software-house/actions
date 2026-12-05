@@ -117,7 +117,8 @@ def main [] {
     let floors = { lines: $min_lines, regions: $min_regions, diff: $min_diff }
     let summary_md = (render-summary $totals $floors $diff_res)
 
-    print $"\n($summary_md)"
+    print ""
+    print $summary_md
     if not ($env.GITHUB_STEP_SUMMARY? | default "" | is-empty) {
         $"($summary_md)\n" | save --append $env.GITHUB_STEP_SUMMARY
     }
@@ -138,9 +139,8 @@ def main [] {
         let counts = "(" + $"($diff_res.covered)/($diff_res.total)" + ")"
         print -e $"coverage failure: PR changed lines (fmt-fixed $diff_res.percent 2)% ($counts) is below minimum (format-floor $min_diff)"
         if not ($diff_res.uncovered | is-empty) {
-            let header = "uncovered changed lines (up to 25):"
-            let body = ($diff_res.uncovered | str join "\n")
-            print -e $"($header)\n($body)"
+            print -e "uncovered changed lines (up to 25):"
+            print -e ($diff_res.uncovered | str join "\n")
         }
         $failed = true
     }

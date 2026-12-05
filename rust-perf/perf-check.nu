@@ -1,10 +1,7 @@
 #!/usr/bin/env nu
 # Format, clippy, and unit-test an excluded Rust benchmark workspace.
 
-def env-or [name: string, fallback: string]: nothing -> string {
-    let raw = ($env | get -o $name | default "")
-    if ($raw | is-empty) { $fallback } else { $raw }
-}
+use perf.nu env-or
 
 def main [] {
     let manifest = (env-or "PERF_MANIFEST_PATH" "bench/Cargo.toml")

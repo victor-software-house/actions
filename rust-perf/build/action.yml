@@ -43,4 +43,4 @@ runs:
         PERF_BASE_REF: ${{ inputs.base-ref }}
         SHARDS: ${{ inputs.shards }}
         NUSHELL_VERSION: ${{ inputs.nushell-version }}
-      run: '"$GITHUB_ACTION_PATH/../run-nu.sh" perf-build.nu'
+      run: '"${GITHUB_ACTION_PATH%/*}/run-nu.sh" perf-build.nu'

@@ -3,7 +3,7 @@
 
 use perf.nu *
 
-def restore-exec-bits [dir: string] {
+def restore-exec-bits [dir: string]: nothing -> nothing {
     if ($dir | path exists) {
         let files = try { ls $dir | where type == "file" | get name } catch { [] }
         if not ($files | is-empty) {
@@ -23,11 +23,6 @@ def detect-parallel []: nothing -> string {
     } else {
         "1"
     }
-}
-
-def env-or [name: string, fallback: string]: nothing -> string {
-    let raw = ($env | get -o $name | default "")
-    if ($raw | is-empty) { $fallback } else { $raw }
 }
 
 def main [] {
@@ -157,7 +152,8 @@ def main [] {
     }
 
     let summary_md = (render-summary $shard_spec $tolerance $cache_sim $rows)
-    print $"\n($summary_md)"
+    print ""
+    print $summary_md
     if not ($env.GITHUB_STEP_SUMMARY? | default "" | is-empty) {
         $"($summary_md)\n" | save --append $env.GITHUB_STEP_SUMMARY
     }
