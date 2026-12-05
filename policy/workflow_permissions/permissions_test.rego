@@ -2,7 +2,6 @@ package workflow_permissions_test
 
 import data.workflow_fixtures as f
 import data.workflow_permissions
-import rego.v1
 
 denied(input_lines) := result if {
 	result := workflow_permissions.deny_permissions with input as input_lines with data.conftest.file as f.file

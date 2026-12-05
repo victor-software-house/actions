@@ -2,7 +2,6 @@ package workflow_macos_signing_test
 
 import data.workflow_fixtures as f
 import data.workflow_macos_signing
-import rego.v1
 
 denied(workflow) := result if {
 	result := workflow_macos_signing.deny_macos_signing with input as workflow with data.conftest.file as f.file
@@ -67,7 +66,8 @@ adhoc_commands := [
 
 test_adhoc_codesign_forms_fail if {
 	every cmd in adhoc_commands {
-		wf := yaml.unmarshal(sprintf(`
+		wf := yaml.unmarshal(sprintf(
+			`
 name: Release
 on: push
 jobs:
@@ -79,7 +79,9 @@ jobs:
       - run: %s
       - if: always()
         uses: victor-software-house/actions/macos-signing/delete@25b3b3835d5dd29be9c32049ffac77fc6b9d4949
-`, [json.marshal(cmd)]))
+`,
+			[json.marshal(cmd)],
+		))
 		"job sign, step 2 uses ad-hoc codesign identity '-'; use Developer ID signing" in denied(wf)
 	}
 }
@@ -123,7 +125,8 @@ intel_runners := [
 
 test_intel_macos_runners_fail if {
 	every label in intel_runners {
-		wf := yaml.unmarshal(sprintf(`
+		wf := yaml.unmarshal(sprintf(
+			`
 name: CI
 on: push
 jobs:
@@ -131,7 +134,9 @@ jobs:
     runs-on: %s
     steps:
       - run: echo ok
-`, [label]))
+`,
+			[label],
+		))
 		denied(wf) == {sprintf("job build uses Intel macOS runner %s; macOS builds must target arm64", [label])}
 	}
 }
@@ -146,7 +151,8 @@ arm64_runners := [
 
 test_arm64_macos_runners_pass if {
 	every label in arm64_runners {
-		wf := yaml.unmarshal(sprintf(`
+		wf := yaml.unmarshal(sprintf(
+			`
 name: CI
 on: push
 jobs:
@@ -154,7 +160,9 @@ jobs:
     runs-on: %s
     steps:
       - run: echo ok
-`, [label]))
+`,
+			[label],
+		))
 		count(denied(wf)) == 0
 	}
 }

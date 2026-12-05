@@ -2,7 +2,6 @@ package workflow_mise_env_test
 
 import data.workflow_fixtures as f
 import data.workflow_mise_env
-import rego.v1
 
 denied(input_lines) := result if {
 	result := workflow_mise_env.deny_mise_env with input as input_lines with data.conftest.file as f.file

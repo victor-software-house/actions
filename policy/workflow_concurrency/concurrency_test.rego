@@ -2,7 +2,6 @@ package workflow_concurrency_test
 
 import data.workflow_concurrency
 import data.workflow_fixtures as f
-import rego.v1
 
 # The merge queue group: every queue entry shares one group per base branch.
 queue_ending := "${{ github.event_name == 'merge_group' && format('queue-{0}', github.event.merge_group.base_ref) || format('{0}-{1}{2}', github.event_name, github.event.pull_request.number || github.ref_name, github.event.pull_request.draft && '-draft' || '') }}"

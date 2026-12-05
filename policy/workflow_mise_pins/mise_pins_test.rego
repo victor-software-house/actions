@@ -2,7 +2,6 @@ package workflow_mise_pins_test
 
 import data.workflow_fixtures as f
 import data.workflow_mise_pins
-import rego.v1
 
 denied_with_min(wf, min_ver) := result if {
 	result := workflow_mise_pins.deny_mise_pins with input as wf

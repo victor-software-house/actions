@@ -2,7 +2,6 @@ package workflow_drafts_test
 
 import data.workflow_drafts
 import data.workflow_fixtures as f
-import rego.v1
 
 denied(input_lines) := result if {
 	result := workflow_drafts.deny_drafts with input as input_lines with data.conftest.file as f.file

@@ -9,7 +9,6 @@ import data.workflow_fixtures as f
 import data.workflow_labels
 import data.workflow_mise_env
 import data.workflow_mise_env_test as m
-import rego.v1
 
 # The fixture's verify job without its draft skip, and a file-level drafts
 # finding from a missing type.

@@ -2,7 +2,6 @@ package workflow_labels_test
 
 import data.workflow_fixtures as f
 import data.workflow_labels
-import rego.v1
 
 denied(input_lines, listed) := result if {
 	result := workflow_labels.deny_labels with input as input_lines
