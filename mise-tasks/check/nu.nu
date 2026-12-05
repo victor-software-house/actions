@@ -178,13 +178,18 @@ def check-source [source: string, label: string]: nothing -> list<string> {
 }
 
 def main []: nothing -> nothing {
-    let modules = $env.NU_LIB_DIRS | str join (char esep)
+    let raw_dirs = $env.NU_LIB_DIRS? | default []
+    let modules = if ($raw_dirs | describe) == "string" {
+        $raw_dirs | split row (char esep) | compact --empty
+    } else {
+        $raw_dirs
+    }
     let tracked = ^git ls-files -z '*.nu'
     let files = $tracked | split row (char nul) | compact --empty | where {|file| $file | path exists }
 
     let findings = $files | each {|file|
         let file_dir = $file | path dirname | path expand
-        let search_dirs = [$modules $file_dir] | uniq | str join (char esep)
+        let search_dirs = [...$modules $file_dir] | uniq | str join (char record_sep)
         let type_errors = ^nu -I $search_dirs --ide-check 100 $file | lines
             | where {|line| ($line | from json | get --optional type) == "diagnostic" }
             | each {|line| $"($file): ($line)" }
