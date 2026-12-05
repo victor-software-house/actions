@@ -33,4 +33,4 @@ runs:
         PERF_TOLERANCE_PCT: ${{ inputs.tolerance-pct }}
         PERF_CACHE_SIM: ${{ inputs.cache-sim }}
         NUSHELL_VERSION: ${{ inputs.nushell-version }}
-      run: '"$GITHUB_ACTION_PATH/../run-nu.sh" perf-run.nu'
+      run: '"${GITHUB_ACTION_PATH%/*}/run-nu.sh" perf-run.nu'

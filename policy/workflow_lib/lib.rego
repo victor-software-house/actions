@@ -6,8 +6,6 @@
 # 0.3.1), so it never reads a workflow.
 package workflow_lib
 
-import rego.v1
-
 workflow := input
 
 is_composite_action if {
@@ -17,20 +15,14 @@ is_composite_action if {
 
 is_workflow if not is_composite_action
 
+default composite_steps := []
+
 composite_steps := object.get(workflow, ["runs", "steps"], []) if is_composite_action
 
-composite_steps := [] if not is_composite_action
-
-full_path := concat("/", [data.conftest.file.dir, data.conftest.file.name]) if {
+full_path := $"{dir}/{data.conftest.file.name}" if {
 	dir := object.get(data.conftest.file, "dir", "")
-	dir != ""
-	dir != "."
-}
-
-full_path := data.conftest.file.name if {
-	dir := object.get(data.conftest.file, "dir", "")
-	dir in {"", "."}
-}
+	not dir in {"", "."}
+} else := data.conftest.file.name
 
 roots contains root if {
 	some root in data.workflow_roots
@@ -41,9 +33,9 @@ roots contains data.workflow_root if is_string(data.workflow_root)
 
 has_roots if count(roots) > 0
 
-matched_relative_paths contains trim_prefix(full_path, concat("", [root, "/"])) if {
+matched_relative_paths contains trim_prefix(full_path, $"{root}/") if {
 	some root in roots
-	startswith(full_path, concat("", [root, "/"]))
+	startswith(full_path, $"{root}/")
 }
 
 file_path := min(matched_relative_paths) if {
@@ -62,6 +54,48 @@ lines := [{"number": i + 1, "text": line} | some i, line in split(raw_text, "\n"
 text_loaded if is_string(raw_text)
 
 jobs := object.get(workflow, "jobs", {})
+
+job_steps(job) := object.get(job, "steps", [])
+
+# Backslash line continuations are joined so commands split over lines read as one.
+script(step) := regex.replace(object.get(step, "run", ""), `\\\n`, " ")
+
+# True for string values that carry no GitHub Actions expression.
+literal(value) if {
+	is_string(value)
+	not contains(value, "${{")
+}
+
+# Runner labels declared on a job or passed as runner / *-runner inputs.
+runner_values(job) := [job["runs-on"]] if "runs-on" in object.keys(job)
+
+runner_values(job) := [value |
+	some key, value in object.get(job, "with", {})
+	regex.match(`^(.+-)?runner$`, key)
+] if "uses" in object.keys(job)
+
+as_labels(value) := [value] if {
+	is_string(value)
+	not startswith(value, "[")
+}
+
+as_labels(value) := json.unmarshal(value) if {
+	is_string(value)
+	startswith(value, "[")
+}
+
+as_labels(value) := value if is_array(value)
+
+# runs-on: {group: ..., labels: ...}; a group alone names no label to check.
+as_labels(value) := [value.labels] if is_string(value.labels)
+
+as_labels(value) := value.labels if is_array(value.labels)
+
+job_labels(job) := {label |
+	some value in runner_values(job)
+	some label in as_labels(value)
+	literal(label)
+}
 
 # YAML 1.1 reads the key `on` as true.
 triggers := object.get(workflow, "on", object.get(workflow, "true", {}))
@@ -107,7 +141,7 @@ step_names(finding) := {name |
 	name != null
 }
 
-covers(entry, finding) if {
+covers(entry, _) if {
 	not "job" in object.keys(entry)
 	not "step" in object.keys(entry)
 }
@@ -137,7 +171,7 @@ reasons(rule, finding) := {trim_space(entry.reason) |
 	covers(entry, finding)
 }
 
-# A rule reports each finding as {"msg": …}, with "job" and "step" (the step
+# A rule reports each finding as {"msg": ...}, with "job" and "step" (the step
 # object) where it has them. What no exception covers fails; what one covers
 # is a warning that names the reason.
 denied(rule, findings) := {finding.msg |
@@ -145,7 +179,11 @@ denied(rule, findings) := {finding.msg |
 	count(reasons(rule, finding)) == 0
 }
 
-warned(rule, findings) := {sprintf("excepted (%s): %s", [concat("; ", reasons(rule, finding)), finding.msg]) |
+deny_all(rule, _) := {unloaded_message} if unloaded(rule)
+
+deny_all(rule, findings) := denied(rule, findings) if not unloaded(rule)
+
+warned(rule, findings) := {$"excepted ({concat("; ", reasons(rule, finding))}): {finding.msg}" |
 	some finding in findings
 	count(reasons(rule, finding)) > 0
 }

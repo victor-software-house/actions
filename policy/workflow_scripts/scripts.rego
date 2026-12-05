@@ -6,7 +6,6 @@
 package workflow_scripts
 
 import data.workflow_lib as lib
-import rego.v1
 
 limit := lib.param("scripts", "commands")
 
@@ -30,18 +29,19 @@ command_count(run) := count([i |
 	not continues(lines, i - 1)
 ])
 
-finding contains {"msg": msg, "job": name, "step": step} if {
+finding contains {
+	"msg": $"job {name}, step {i + 1} runs {n} command lines; a step runs at most {limit}, such as mise run <task>, so move the script into a mise task",
+	"job": name,
+	"step": step,
+} if {
 	some name, job in lib.jobs
-	some i, step in object.get(job, "steps", [])
+	some i, step in lib.job_steps(job)
 	run := object.get(step, "run", "")
 	is_string(run)
 	n := command_count(run)
 	n > limit
-	msg := sprintf("job %s, step %d runs %d command lines; a step runs at most %d, such as mise run <task>, so move the script into a mise task", [name, i + 1, n, limit])
 }
 
-deny_scripts contains msg if some msg in lib.denied("scripts", finding)
-
-deny_scripts contains lib.unloaded_message if lib.unloaded("scripts")
+deny_scripts contains msg if some msg in lib.deny_all("scripts", finding)
 
 warn_scripts contains msg if some msg in lib.warned("scripts", finding)

@@ -2,32 +2,27 @@
 package workflow_drafts
 
 import data.workflow_lib as lib
-import rego.v1
+import future.keywords.or
+
+default types := []
 
 types := object.get(lib.triggers, ["pull_request", "types"], []) if is_object(lib.triggers)
-
-types := [] if not is_object(lib.triggers)
 
 condition := lib.param("drafts", "condition")
 
 # A status function in a job's if stops GitHub skipping the job when a job
 # it needs was skipped: always(), cancelled() and failure() outright, and
 # success() when negated or beside an ||. Function names ignore case.
-overrides_skip(job) if regex.match(`(?i)(always|cancelled|failure)\s*\(\s*\)`, object.get(job, "if", ""))
-
-overrides_skip(job) if regex.match(`(?i)!\s*success\s*\(\s*\)`, object.get(job, "if", ""))
-
-# A negated group anywhere beside success() may hold it, so it counts too.
 overrides_skip(job) if {
 	gate := object.get(job, "if", "")
-	regex.match(`(?i)success\s*\(\s*\)`, gate)
-	regex.match(`!\s*\(`, gate)
+	regex.match(`(?i)(always|cancelled|failure)\s*\(\s*\)`, gate) or regex.match(`(?i)!\s*success\s*\(\s*\)`, gate)
 }
 
+# A negated group or || anywhere beside success() may alter it, so it counts too.
 overrides_skip(job) if {
 	gate := object.get(job, "if", "")
 	regex.match(`(?i)success\s*\(\s*\)`, gate)
-	contains(gate, "||")
+	regex.match(`!\s*\(`, gate) or contains(gate, "||")
 }
 
 # The draft condition skips drafts when it is one of the terms the if joins
@@ -68,7 +63,7 @@ needs(job) := job.needs if is_array(job.needs)
 # skip stops there and passes on to nothing that needs it.
 graph_of_needs := {name: passed_on(name, job) | some name, job in lib.jobs}
 
-passed_on(name, job) := [] if overrides_skip(job)
+passed_on(_, job) := [] if overrides_skip(job)
 
 passed_on(name, job) := object.get(needs_of, name, []) if not overrides_skip(job)
 
@@ -80,23 +75,22 @@ needs_skipper(job) if {
 	skips(lib.jobs[reached])
 }
 
-finding contains {"msg": msg} if {
+finding contains {"msg": $"pull_request types must list {type}, so marking a draft ready starts the run"} if {
 	lib.on_pull_request
 	some type in lib.param("drafts", "types")
 	not type in types
-	msg := sprintf("pull_request types must list %s, so marking a draft ready starts the run", [type])
 }
 
-finding contains {"msg": msg, "job": name} if {
+finding contains {
+	"msg": $"job {name} must skip drafts with if: $\{\{ {condition} }}, or need a job that does",
+	"job": name,
+} if {
 	lib.on_pull_request
 	some name, job in lib.jobs
 	not skips(job)
 	not needs_skipper(job)
-	msg := sprintf("job %s must skip drafts with if: ${{ %s }}, or need a job that does", [name, condition])
 }
 
-deny_drafts contains msg if some msg in lib.denied("drafts", finding)
-
-deny_drafts contains lib.unloaded_message if lib.unloaded("drafts")
+deny_drafts contains msg if some msg in lib.deny_all("drafts", finding)
 
 warn_drafts contains msg if some msg in lib.warned("drafts", finding)

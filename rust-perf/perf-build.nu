@@ -27,11 +27,6 @@ def build-side [src_manifest: string, target_dir: string]: nothing -> table<name
     | sort-by name
 }
 
-def env-or [name: string, fallback: string]: nothing -> string {
-    let raw = ($env | get -o $name | default "")
-    if ($raw | is-empty) { $fallback } else { $raw }
-}
-
 def main [] {
     let manifest = (env-or "PERF_MANIFEST_PATH" "bench/Cargo.toml")
     let base_ref = ($env.PERF_BASE_REF? | default "")
@@ -119,6 +114,8 @@ def main [] {
     print $"Built ($count) Gungraun ($plural) ($info) into ($bundle_dir)"
 
     if not ($env.GITHUB_OUTPUT? | default "" | is-empty) {
-        $"shards=($shards_json)\nartifact-name=($art_name)\n" | save --append $env.GITHUB_OUTPUT
+        [$"shards=($shards_json)" $"artifact-name=($art_name)" ""]
+        | str join "\n"
+        | save --append $env.GITHUB_OUTPUT
     }
 }

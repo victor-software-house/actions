@@ -2,7 +2,6 @@ package workflow_scripts_test
 
 import data.workflow_fixtures as f
 import data.workflow_scripts
-import rego.v1
 
 # The fixture with a step appended to the build job's steps, as step 2.
 with_step(step) := f.edited("      - uses: ./.github/actions/setup", concat("", ["      - uses: ./.github/actions/setup\n", step]))

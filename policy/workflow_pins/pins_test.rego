@@ -2,7 +2,6 @@ package workflow_pins_test
 
 import data.workflow_fixtures as f
 import data.workflow_pins
-import rego.v1
 
 # The pins rule reads the text texts.sh writes, beside the parsed workflow.
 denied(text) := result if {

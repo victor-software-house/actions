@@ -1,7 +1,5 @@
 package mise_task_layout
 
-import rego.v1
-
 test_clean_repository_passes if {
 	msgs := deny with input as [
 		{
@@ -24,9 +22,10 @@ test_clean_repository_passes if {
 				"check:fmt": {"run": "cargo fmt --check"},
 			},
 		},
-	] with data.mise_scripts as {
-		"mise-tasks/check/verify.sh": "#!/bin/sh\nset -eu\necho \"run mise run foo\"\ncargo test\n",
-	}
+	]
+		with data.mise_scripts as {
+			"mise-tasks/check/verify.sh": "#!/bin/sh\nset -eu\necho \"run mise run foo\"\ncargo test\n",
+		}
 	count(msgs) == 0
 }
 
@@ -45,7 +44,8 @@ test_denies_multiline_inline_toml_run if {
 		"contents": {"tasks": {
 			"bad": {"run": "echo a\necho b"},
 		}},
-	}] with data.mise_scripts as {}
+	}]
+		with data.mise_scripts as {}
 	count(msgs) == 1
 	some msg in msgs
 	contains(msg, "multi-line or shebang")
@@ -57,7 +57,8 @@ test_denies_shebang_inline_toml_run if {
 		"contents": {
 			"bad": {"run": "#!/bin/sh"},
 		},
-	}] with data.mise_scripts as {}
+	}]
+		with data.mise_scripts as {}
 	count(msgs) == 1
 	some msg in msgs
 	contains(msg, "multi-line or shebang")
@@ -69,7 +70,8 @@ test_denies_and_and_chain_in_toml_run if {
 		"contents": {"tasks": {
 			"chained": {"run": "cargo fmt --check && cargo clippy"},
 		}},
-	}] with data.mise_scripts as {}
+	}]
+		with data.mise_scripts as {}
 	count(msgs) == 1
 	some msg in msgs
 	contains(msg, "chains commands with &&")
@@ -88,7 +90,8 @@ test_denies_nested_mise_run_in_toml_but_allows_structured_task_step if {
 			"single_quoted_sh": {"run": "sh -c 'mise x -- tool'"},
 			"brace_group": {"run": "{ mise run check; }"},
 		}},
-	}] with data.mise_scripts as {}
+	}]
+		with data.mise_scripts as {}
 	count(bad) == 8
 
 	good := deny with input as [{
@@ -97,7 +100,8 @@ test_denies_nested_mise_run_in_toml_but_allows_structured_task_step if {
 			"check:registry": {"run": [{"task": "ver check registry"}]},
 			"lock": {"run": "mise lock --platform linux-x64"},
 		}},
-	}] with data.mise_scripts as {}
+	}]
+		with data.mise_scripts as {}
 	count(good) == 0
 }
 
@@ -117,7 +121,8 @@ test_denies_flat_conf_d_prefix if {
 	msgs := deny with input as [{
 		"path": ".config/mise/conf.d/lint-typos.toml",
 		"contents": {"tasks": {"lint:typos": {"run": "typos"}}},
-	}] with data.mise_scripts as {}
+	}]
+		with data.mise_scripts as {}
 	count(msgs) == 1
 	some msg in msgs
 	contains(msg, "flat prefix")
@@ -133,9 +138,10 @@ test_denies_tools_in_mise_tasks_toml_and_script_and_env_conf_d if {
 			"path": ".config/mise/conf.d/lint.ci.toml",
 			"contents": {"tools": {"typos": "1.52.2"}},
 		},
-	] with data.mise_scripts as {
-		"mise-tasks/check/tools.sh": "#!/bin/sh\n#MISE tools={\"foo\":\"1.0.0\"}\nset -eu\nfoo --check\n",
-	}
+	]
+		with data.mise_scripts as {
+			"mise-tasks/check/tools.sh": "#!/bin/sh\n#MISE tools={\"foo\":\"1.0.0\"}\nset -eu\nfoo --check\n",
+		}
 	count(msgs) == 3
 }
 
@@ -159,7 +165,8 @@ test_denies_shell_wrapping_mise_tasks_scripts if {
 			"proj_root": {"run": "$MISE_PROJECT_ROOT/mise-tasks/check/size.sh"},
 			"env_direct": {"run": "env FOO=1 ./mise-tasks/check/size.sh"},
 		}},
-	}] with data.mise_scripts as {}
+	}]
+		with data.mise_scripts as {}
 	count(bad) == 8
 
 	good := deny with input as [{
@@ -174,7 +181,8 @@ test_denies_shell_wrapping_mise_tasks_scripts if {
 			"lib_helper": {"run": "bash mise-tasks/lib/helper.sh"},
 			"check_absent": {"run": "test ! -e mise-tasks/check/local.sh || exit 1"},
 		}},
-	}] with data.mise_scripts as {}
+	}]
+		with data.mise_scripts as {}
 	count(good) == 0
 }
 
@@ -186,7 +194,8 @@ test_denies_deprecated_tera_arg_macros if {
 			"b": {"run": "deploy {{ option(name=\"env\") }}"},
 			"c": {"run": "build {{flag(name=\"verbose\")}}"},
 		}},
-	}] with data.mise_scripts as {}
+	}]
+		with data.mise_scripts as {}
 	count(bad) == 3
 
 	good := deny with input as [{
@@ -197,7 +206,8 @@ test_denies_deprecated_tera_arg_macros if {
 				"run": "cargo test \"${usage_file?}\"",
 			},
 		}},
-	}] with data.mise_scripts as {}
+	}]
+		with data.mise_scripts as {}
 	count(good) == 0
 }
 
@@ -207,7 +217,8 @@ test_denies_inline_mise_env_in_toml if {
 		"contents": {
 			"check:bench": {"run": "MISE_ENV=ci,bench cargo test"},
 		},
-	}] with data.mise_scripts as {}
+	}]
+		with data.mise_scripts as {}
 	count(bad) == 1
 }
 
@@ -221,7 +232,8 @@ test_denies_shell_wrapping_script_files_in_toml_run if {
 			"py_script": {"run": "python3 scripts/check.py"},
 			"direct_script": {"run": "./scripts/check.sh"},
 		},
-	}] with data.mise_scripts as {}
+	}]
+		with data.mise_scripts as {}
 	count(bad) == 5
 
 	good := deny with input as [{
@@ -232,6 +244,7 @@ test_denies_shell_wrapping_script_files_in_toml_run if {
 			"bun_dev": {"run": "bun --watch src/server/index.ts"},
 			"inline_sh": {"run": "sh -c 'echo ok'"},
 		},
-	}] with data.mise_scripts as {}
+	}]
+		with data.mise_scripts as {}
 	count(good) == 0
 }

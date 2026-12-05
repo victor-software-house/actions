@@ -5,15 +5,18 @@
 package workflow_mise_env
 
 import data.workflow_lib as lib
-import rego.v1
 
-runs_mise_action(step) if startswith(lower(object.get(step, "uses", "")), "jdx/mise-action@")
+# Upstream mise-action, the organization's fork, and the organization's mise
+# action which wraps it.
+mise_action_prefixes := {
+	"jdx/mise-action@",
+	"victor-software-house/mise-action@",
+	"victor-software-house/actions/mise@",
+}
 
-# The organization's fork of jdx/mise-action, and the organization's mise
-# action, which runs the fork inside it.
-runs_mise_action(step) if startswith(lower(object.get(step, "uses", "")), "victor-software-house/mise-action@")
-
-runs_mise_action(step) if startswith(lower(object.get(step, "uses", "")), "victor-software-house/actions/mise@")
+runs_mise_action(step) if {
+	strings.any_prefix_match(lower(object.get(step, "uses", "")), mise_action_prefixes)
+}
 
 runs_mise(step) if runs_mise_action(step)
 
@@ -29,12 +32,11 @@ runs_mise(step) if regex.match(`(^|[^\w.-])mise($|[^\w.-])`, object.get(step, "r
 # such as ci,release.
 profiles := lib.param("mise_env", "profiles")
 
+profile_prefixes := {$"{profile}," | some profile in profiles}
+
 accepted(value) if value in profiles
 
-accepted(value) if {
-	some profile in profiles
-	startswith(value, concat("", [profile, ","]))
-}
+accepted(value) if strings.any_prefix_match(value, profile_prefixes)
 
 # An expression resolves at run time, such as a reusable workflow's
 # MISE_ENV: ${{ inputs.mise-env }}, so it is not checked here, as the labels
@@ -53,48 +55,50 @@ accepted(value) if {
 # that sets ci loads dev.
 effective(job, step) := object.get(step, ["env", "MISE_ENV"], object.get(job, ["env", "MISE_ENV"], object.get(lib.workflow, ["env", "MISE_ENV"], "")))
 
-finding contains {"msg": msg, "job": name, "step": step} if {
+finding contains {
+	"msg": $"job {name}, step {i + 1} runs mise without MISE_ENV={concat(" or ", profiles)} in its own, its job's or the workflow's env",
+	"job": name,
+	"step": step,
+} if {
 	some name, job in lib.jobs
-	some i, step in object.get(job, "steps", [])
+	some i, step in lib.job_steps(job)
 	runs_mise(step)
 	not accepted(effective(job, step))
-	msg := sprintf("job %s, step %d runs mise without MISE_ENV=%s in its own, its job's or the workflow's env", [name, i + 1, concat(" or ", profiles)])
 }
 
 # A mise-action step's with.mise_env overrides any env.MISE_ENV for the step
 # and every later step in the job. GitHub Actions treats input names
 # case-insensitively, so match any casing of mise_env.
-finding contains {"msg": msg, "job": name, "step": step} if {
+finding contains {
+	"msg": $"job {name}, step {i + 1} passes mise_env {value}; pass {concat(" or ", profiles)}",
+	"job": name,
+	"step": step,
+} if {
 	some name, job in lib.jobs
-	some i, step in object.get(job, "steps", [])
+	some i, step in lib.job_steps(job)
 	runs_mise_action(step)
 	some key, value in object.get(step, "with", {})
 	lower(key) == "mise_env"
 	value != null
-	rendered := trim_space(sprintf("%v", [value]))
+	rendered := trim_space($"{value}")
 	rendered != ""
 	not accepted(rendered)
-	msg := sprintf("job %s, step %d passes mise_env %v; pass %s", [name, i + 1, value, concat(" or ", profiles)])
 }
 
 # A job that calls a reusable workflow and passes it a mise-env input, as
 # verctl's release workflow takes, hands that workflow its MISE_ENV.
-finding contains {"msg": msg, "job": name} if {
+finding contains {
+	"msg": $"job {name} passes mise-env {value} to a reusable workflow; pass {concat(" or ", profiles)}",
+	"job": name,
+} if {
 	some name, job in lib.jobs
 	"uses" in object.keys(job)
 
 	# A key with no value passes an empty input, which falls back to dev too.
 	"mise-env" in object.keys(object.get(job, "with", {}))
 	value := object.get(job, ["with", "mise-env"], "")
-	not accepted(sprintf("%v", [value]))
-	msg := sprintf("job %s passes mise-env %v to a reusable workflow; pass %s", [name, value, concat(" or ", profiles)])
+	not accepted($"{value}")
 }
-
-deny_mise_env contains msg if some msg in lib.denied("mise_env", finding)
-
-deny_mise_env contains lib.unloaded_message if lib.unloaded("mise_env")
-
-warn_mise_env contains msg if some msg in lib.warned("mise_env", finding)
 
 # A run script overrides every env: map above it when it assigns MISE_ENV
 # inline or writes it to $GITHUB_ENV, passes mise -E or --env, or unsets
@@ -102,8 +106,6 @@ warn_mise_env contains msg if some msg in lib.warned("mise_env", finding)
 # Backslash line continuations are joined first, so a command split over
 # lines reads as one. OPA's RE2 has no lookahead, so each value is matched
 # and then checked.
-script(step) := regex.replace(object.get(step, "run", ""), `\\\n`, " ")
-
 inline_values(run) := [m[2] | some m in regex.find_all_string_submatch_n(`(^|[^A-Za-z0-9_])MISE_ENV=["']?([^\s"';&|)]*)`, run, -1)]
 
 # A mise command's words, mise named by any path as runs_mise reads it, up to
@@ -132,25 +134,38 @@ unsets(run) if {
 	not regex.match(`(^|\s)["']?MISE_ENV=`, m[1])
 }
 
-finding contains {"msg": msg, "job": name, "step": step} if {
+finding contains {
+	"msg": $"job {name}, step {i + 1} sets MISE_ENV={value} in its run script",
+	"job": name,
+	"step": step,
+} if {
 	some name, job in lib.jobs
-	some i, step in object.get(job, "steps", [])
-	some value in inline_values(script(step))
+	some i, step in lib.job_steps(job)
+	some value in inline_values(lib.script(step))
 	not accepted(value)
-	msg := sprintf("job %s, step %d sets MISE_ENV=%s in its run script", [name, i + 1, value])
 }
 
-finding contains {"msg": msg, "job": name, "step": step} if {
+finding contains {
+	"msg": $"job {name}, step {i + 1} runs mise --env {value}",
+	"job": name,
+	"step": step,
+} if {
 	some name, job in lib.jobs
-	some i, step in object.get(job, "steps", [])
-	some value in flag_values(script(step))
+	some i, step in lib.job_steps(job)
+	some value in flag_values(lib.script(step))
 	not accepted(value)
-	msg := sprintf("job %s, step %d runs mise --env %s", [name, i + 1, value])
 }
 
-finding contains {"msg": msg, "job": name, "step": step} if {
+finding contains {
+	"msg": $"job {name}, step {i + 1} unsets MISE_ENV in its run script",
+	"job": name,
+	"step": step,
+} if {
 	some name, job in lib.jobs
-	some i, step in object.get(job, "steps", [])
-	unsets(script(step))
-	msg := sprintf("job %s, step %d unsets MISE_ENV in its run script", [name, i + 1])
+	some i, step in lib.job_steps(job)
+	unsets(lib.script(step))
 }
+
+deny_mise_env contains msg if some msg in lib.deny_all("mise_env", finding)
+
+warn_mise_env contains msg if some msg in lib.warned("mise_env", finding)

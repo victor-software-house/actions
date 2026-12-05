@@ -18,6 +18,10 @@ lockfile_platforms = ["linux-x64", "macos-arm64"]
 [tool_config]
 locked = true
 
+[env]
+# Nushell scripts import repo modules by repo-relative path without `../`.
+NU_LIB_DIRS = "{{ config_root }}"
+
 [tools]
 # check:catalog reads the TOML catalogs as JSON.
 yq = "4.54.1"

@@ -5,14 +5,11 @@
 package workflow_macos_signing
 
 import data.workflow_lib as lib
-import rego.v1
-
-script(step) := regex.replace(object.get(step, "run", ""), `\\\n`, " ")
 
 # Match codesign command segments up to shell operators so arguments from
 # later commands on the same line do not match codesign flags.
 codesign_commands(run) := [m[1] |
-	some m in regex.find_all_string_submatch_n("(?:^|[\\s;&|(`\"'])(?:[^\\s;&|(]*/)?codesign[\"']?\\b([^;&|\\n)]*)", run, -1)
+	some m in regex.find_all_string_submatch_n(`(?:^|[\s;&|(\x60"'])(?:[^\s;&|(]*/)?codesign["']?\b([^;&|\n)]*)`, run, -1)
 ]
 
 # Ad-hoc signing: codesign with identity `-` via -s -, -s-, short flag
@@ -22,7 +19,7 @@ adhoc_codesign(run) if {
 	regex.match(`(?:\s|^)(?:-[A-Za-z]*s\s*["']?-["']?|--sign(?:\s+|=)["']?-["']?)(?:\s|$)`, args)
 }
 
-adhoc_env_value(value) if trim_space(sprintf("%v", [value])) == "-"
+adhoc_env_value(value) if trim_space($"{value}") == "-"
 
 adhoc_inline_env(run) if {
 	regex.match(`(^|[^A-Za-z0-9_])CODE_SIGN_IDENTITY=["']?-["']?(\s|[;&|)]|$)`, run)
@@ -43,36 +40,6 @@ signs_or_notarizes(run) if regex.match(`(?:^|[\s;&|(])(?:[^\s;&|(]*\/)?notarytoo
 
 signs_or_notarizes(run) if regex.match(`(?:^|[\s;&|(])(?:[^\s;&|(]*\/)?xcodebuild\b[^;&|\n)]*(?:\s-exportArchive\b)`, run)
 
-# Runner labels declared on a job or passed as runner / *-runner inputs.
-runner_values(job) := [job["runs-on"]] if "runs-on" in object.keys(job)
-
-runner_values(job) := [value |
-	some key, value in object.get(job, "with", {})
-	regex.match(`^(.+-)?runner$`, key)
-] if "uses" in object.keys(job)
-
-as_labels(value) := [value] if {
-	is_string(value)
-	not startswith(value, "[")
-}
-
-as_labels(value) := json.unmarshal(value) if {
-	is_string(value)
-	startswith(value, "[")
-}
-
-as_labels(value) := value if is_array(value)
-
-as_labels(value) := [value.labels] if is_string(value.labels)
-
-as_labels(value) := value.labels if is_array(value.labels)
-
-job_labels(job) := {label |
-	some value in runner_values(job)
-	some label in as_labels(value)
-	not contains(label, "${{")
-}
-
 intel_runner_pattern := lib.param("macos_signing", "intel_runner_pattern")
 
 intel_target_pattern := lib.param("macos_signing", "intel_target_pattern")
@@ -81,161 +48,95 @@ signing_action := lib.param("macos_signing", "signing_action")
 
 cleanup_action := lib.param("macos_signing", "cleanup_action")
 
+# Scopes collect every step, env map, and with map across workflows, jobs, and
+# composite actions alongside the label prefix and exception metadata each needs.
+step_scopes contains {"prefix": $"job {name}, step {i + 1}", "step": step, "meta": {"job": name, "step": step}} if {
+	some name, job in lib.jobs
+	some i, step in lib.job_steps(job)
+}
+
+step_scopes contains {"prefix": $"composite step {i + 1}", "step": step, "meta": {"step": step}} if {
+	some i, step in lib.composite_steps
+}
+
+env_scopes contains {"prefix": "workflow", "env": object.get(lib.workflow, "env", {}), "meta": {}}
+
+env_scopes contains {"prefix": $"job {name}", "env": object.get(job, "env", {}), "meta": {"job": name}} if {
+	some name, job in lib.jobs
+}
+
+env_scopes contains {"prefix": scope.prefix, "env": object.get(scope.step, "env", {}), "meta": scope.meta} if {
+	some scope in step_scopes
+}
+
+with_scopes contains {"prefix": $"job {name}", "with": object.get(job, "with", {}), "meta": {"job": name}} if {
+	some name, job in lib.jobs
+}
+
+with_scopes contains {"prefix": scope.prefix, "with": object.get(scope.step, "with", {}), "meta": scope.meta} if {
+	some scope in step_scopes
+}
+
 # --- Rule 1: Ad-hoc signing ---
 
-finding contains {"msg": msg, "job": name, "step": step} if {
-	some name, job in lib.jobs
-	some i, step in object.get(job, "steps", [])
-	adhoc_codesign(script(step))
-	msg := sprintf("job %s, step %d uses ad-hoc codesign identity '-'; use Developer ID signing", [name, i + 1])
+finding contains object.union(scope.meta, {"msg": $"{scope.prefix} uses ad-hoc codesign identity '-'; use Developer ID signing"}) if {
+	some scope in step_scopes
+	adhoc_codesign(lib.script(scope.step))
 }
 
-finding contains {"msg": msg, "job": name, "step": step} if {
-	some name, job in lib.jobs
-	some i, step in object.get(job, "steps", [])
-	adhoc_inline_env(script(step))
-	msg := sprintf("job %s, step %d sets CODE_SIGN_IDENTITY=-; use Developer ID signing", [name, i + 1])
+finding contains object.union(scope.meta, {"msg": $"{scope.prefix} sets CODE_SIGN_IDENTITY=-; use Developer ID signing"}) if {
+	some scope in step_scopes
+	adhoc_inline_env(lib.script(scope.step))
 }
 
-finding contains {"msg": msg, "job": name, "step": step} if {
-	some name, job in lib.jobs
-	some i, step in object.get(job, "steps", [])
-	value := object.get(step, ["env", "CODE_SIGN_IDENTITY"], null)
+finding contains object.union(scope.meta, {"msg": $"{scope.prefix} sets CODE_SIGN_IDENTITY=- in env; use Developer ID signing"}) if {
+	some scope in env_scopes
+	value := object.get(scope.env, "CODE_SIGN_IDENTITY", null)
 	value != null
 	adhoc_env_value(value)
-	msg := sprintf("job %s, step %d sets CODE_SIGN_IDENTITY=- in env; use Developer ID signing", [name, i + 1])
-}
-
-finding contains {"msg": msg, "job": name} if {
-	some name, job in lib.jobs
-	value := object.get(job, ["env", "CODE_SIGN_IDENTITY"], null)
-	value != null
-	adhoc_env_value(value)
-	msg := sprintf("job %s sets CODE_SIGN_IDENTITY=- in env; use Developer ID signing", [name])
-}
-
-finding contains {"msg": msg} if {
-	value := object.get(lib.workflow, ["env", "CODE_SIGN_IDENTITY"], null)
-	value != null
-	adhoc_env_value(value)
-	msg := "workflow sets CODE_SIGN_IDENTITY=- in env; use Developer ID signing"
-}
-
-finding contains {"msg": msg, "step": step} if {
-	some i, step in lib.composite_steps
-	adhoc_codesign(script(step))
-	msg := sprintf("composite step %d uses ad-hoc codesign identity '-'; use Developer ID signing", [i + 1])
-}
-
-finding contains {"msg": msg, "step": step} if {
-	some i, step in lib.composite_steps
-	adhoc_inline_env(script(step))
-	msg := sprintf("composite step %d sets CODE_SIGN_IDENTITY=-; use Developer ID signing", [i + 1])
-}
-
-finding contains {"msg": msg, "step": step} if {
-	some i, step in lib.composite_steps
-	value := object.get(step, ["env", "CODE_SIGN_IDENTITY"], null)
-	value != null
-	adhoc_env_value(value)
-	msg := sprintf("composite step %d sets CODE_SIGN_IDENTITY=- in env; use Developer ID signing", [i + 1])
 }
 
 # --- Rule 2: Intel macOS runners and target triples ---
 
 matrix_without_exclude(job) := object.remove(object.get(job, ["strategy", "matrix"], {}), ["exclude"])
 
-finding contains {"msg": msg, "job": name} if {
+finding contains {"msg": $"job {name} uses Intel macOS runner {label}; macOS builds must target arm64", "job": name} if {
 	some name, job in lib.jobs
-	some label in job_labels(job)
+	some label in lib.job_labels(job)
 	regex.match(intel_runner_pattern, label)
-	msg := sprintf("job %s uses Intel macOS runner %s; macOS builds must target arm64", [name, label])
 }
 
-finding contains {"msg": msg, "job": name} if {
+finding contains {"msg": $"job {name} matrix includes Intel macOS runner {value}; macOS builds must target arm64", "job": name} if {
 	some name, job in lib.jobs
 	some _, value in walk(matrix_without_exclude(job))
 	is_string(value)
 	regex.match(intel_runner_pattern, value)
-	msg := sprintf("job %s matrix includes Intel macOS runner %s; macOS builds must target arm64", [name, value])
 }
 
-finding contains {"msg": msg, "job": name, "step": step} if {
-	some name, job in lib.jobs
-	some i, step in object.get(job, "steps", [])
-	regex.match(intel_target_pattern, script(step))
-	msg := sprintf("job %s, step %d references Intel target x86_64-apple-darwin; macOS builds must target arm64", [name, i + 1])
-}
-
-finding contains {"msg": msg, "job": name} if {
+finding contains {"msg": $"job {name} matrix includes Intel target x86_64-apple-darwin; macOS builds must target arm64", "job": name} if {
 	some name, job in lib.jobs
 	some _, value in walk(matrix_without_exclude(job))
 	is_string(value)
 	regex.match(intel_target_pattern, value)
-	msg := sprintf("job %s matrix includes Intel target x86_64-apple-darwin; macOS builds must target arm64", [name])
 }
 
-finding contains {"msg": msg, "job": name} if {
-	some name, job in lib.jobs
-	some _, value in walk(object.get(job, "with", {}))
+finding contains object.union(scope.meta, {"msg": $"{scope.prefix} references Intel target x86_64-apple-darwin; macOS builds must target arm64"}) if {
+	some scope in step_scopes
+	regex.match(intel_target_pattern, lib.script(scope.step))
+}
+
+finding contains object.union(scope.meta, {"msg": $"{scope.prefix} with input references Intel target x86_64-apple-darwin; macOS builds must target arm64"}) if {
+	some scope in with_scopes
+	some _, value in walk(scope["with"])
 	is_string(value)
 	regex.match(intel_target_pattern, value)
-	msg := sprintf("job %s with input references Intel target x86_64-apple-darwin; macOS builds must target arm64", [name])
 }
 
-finding contains {"msg": msg, "job": name, "step": step} if {
-	some name, job in lib.jobs
-	some i, step in object.get(job, "steps", [])
-	some _, value in walk(object.get(step, "with", {}))
+finding contains object.union(scope.meta, {"msg": $"{scope.prefix} env references Intel target x86_64-apple-darwin; macOS builds must target arm64"}) if {
+	some scope in env_scopes
+	some _, value in scope.env
 	is_string(value)
 	regex.match(intel_target_pattern, value)
-	msg := sprintf("job %s, step %d with input references Intel target x86_64-apple-darwin; macOS builds must target arm64", [name, i + 1])
-}
-
-finding contains {"msg": msg} if {
-	some _, value in object.get(lib.workflow, "env", {})
-	is_string(value)
-	regex.match(intel_target_pattern, value)
-	msg := "workflow env references Intel target x86_64-apple-darwin; macOS builds must target arm64"
-}
-
-finding contains {"msg": msg, "job": name} if {
-	some name, job in lib.jobs
-	some _, value in object.get(job, "env", {})
-	is_string(value)
-	regex.match(intel_target_pattern, value)
-	msg := sprintf("job %s env references Intel target x86_64-apple-darwin; macOS builds must target arm64", [name])
-}
-
-finding contains {"msg": msg, "job": name, "step": step} if {
-	some name, job in lib.jobs
-	some i, step in object.get(job, "steps", [])
-	some _, value in object.get(step, "env", {})
-	is_string(value)
-	regex.match(intel_target_pattern, value)
-	msg := sprintf("job %s, step %d env references Intel target x86_64-apple-darwin; macOS builds must target arm64", [name, i + 1])
-}
-
-finding contains {"msg": msg, "step": step} if {
-	some i, step in lib.composite_steps
-	regex.match(intel_target_pattern, script(step))
-	msg := sprintf("composite step %d references Intel target x86_64-apple-darwin; macOS builds must target arm64", [i + 1])
-}
-
-finding contains {"msg": msg, "step": step} if {
-	some i, step in lib.composite_steps
-	some _, value in walk(object.get(step, "with", {}))
-	is_string(value)
-	regex.match(intel_target_pattern, value)
-	msg := sprintf("composite step %d with input references Intel target x86_64-apple-darwin; macOS builds must target arm64", [i + 1])
-}
-
-finding contains {"msg": msg, "step": step} if {
-	some i, step in lib.composite_steps
-	some _, value in object.get(step, "env", {})
-	is_string(value)
-	regex.match(intel_target_pattern, value)
-	msg := sprintf("composite step %d env references Intel target x86_64-apple-darwin; macOS builds must target arm64", [i + 1])
 }
 
 # --- Rule 3: Managed signing action, environment, and always() cleanup ---
@@ -253,48 +154,43 @@ has_environment(job) if {
 }
 
 signing_step_indices(job) := {i |
-	some i, step in object.get(job, "steps", [])
-	signs_or_notarizes(script(step))
+	some i, step in lib.job_steps(job)
+	signs_or_notarizes(lib.script(step))
 }
 
 has_signing_action_before(job, sign_idx) if {
-	some i, step in object.get(job, "steps", [])
+	some i, step in lib.job_steps(job)
 	i < sign_idx
 	startswith(object.get(step, "uses", ""), signing_action)
 }
 
 has_always_cleanup_after(job, last_sign_idx) if {
-	some i, step in object.get(job, "steps", [])
+	some i, step in lib.job_steps(job)
 	i > last_sign_idx
 	startswith(object.get(step, "uses", ""), cleanup_action)
-	regex.match(`\balways\(\)`, sprintf("%v", [object.get(step, "if", "")]))
+	regex.match(`\balways\(\)`, $"{object.get(step, "if", "")}")
 }
 
-finding contains {"msg": msg, "job": name} if {
+finding contains {"msg": $"job {name} runs macOS signing or notarization without a declared environment", "job": name} if {
 	some name, job in lib.jobs
 	count(signing_step_indices(job)) > 0
 	not has_environment(job)
-	msg := sprintf("job %s runs macOS signing or notarization without a declared environment", [name])
 }
 
-finding contains {"msg": msg, "job": name, "step": step} if {
+finding contains {"msg": $"job {name}, step {i + 1} runs macOS signing or notarization without {signing_action} first", "job": name, "step": step} if {
 	some name, job in lib.jobs
 	some i in signing_step_indices(job)
 	step := job.steps[i]
 	not has_signing_action_before(job, i)
-	msg := sprintf("job %s, step %d runs macOS signing or notarization without %s first", [name, i + 1, signing_action])
 }
 
-finding contains {"msg": msg, "job": name} if {
+finding contains {"msg": $"job {name} runs macOS signing or notarization without {cleanup_action} under if: always()", "job": name} if {
 	some name, job in lib.jobs
 	indices := signing_step_indices(job)
 	count(indices) > 0
 	not has_always_cleanup_after(job, max(indices))
-	msg := sprintf("job %s runs macOS signing or notarization without %s under if: always()", [name, cleanup_action])
 }
 
-deny_macos_signing contains msg if some msg in lib.denied("macos_signing", finding)
-
-deny_macos_signing contains lib.unloaded_message if lib.unloaded("macos_signing")
+deny_macos_signing contains msg if some msg in lib.deny_all("macos_signing", finding)
 
 warn_macos_signing contains msg if some msg in lib.warned("macos_signing", finding)

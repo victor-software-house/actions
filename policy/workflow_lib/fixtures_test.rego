@@ -2,8 +2,6 @@
 # conftest does: parsed as YAML.
 package workflow_fixtures
 
-import rego.v1
-
 workflow := `name: CI
 on:
   pull_request:
