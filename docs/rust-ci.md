@@ -49,6 +49,7 @@ The jobs run in parallel after `Changes`:
 | `Static checks` | `light-runner` | `mise run verify:static` when defined, else the configured static checks, then advisories |
 | `Semver check` | `read-only-runner` | With `semver`: `mise run semver` API check |
 | `Package check` | `read-only-runner` | With `semver`: `cargo package` across publishable workspace crates |
+| `verify:coverage` | `read-only-runner` | With `coverage`: `mise run verify:coverage` under `MISE_ENV=ci,coverage` (plus `test-profiles` when set), exporting `COVERAGE_DIFF_BASE=HEAD^1` on pull requests and uploading `target/llvm-cov/lcov.info` |
 | `Verify` | `light-runner` | Reports the result of the jobs above |
 
 `Verify` fails when a required job failed or was cancelled.
@@ -185,7 +186,8 @@ The `Verify` check reports a result in all three modes.
 | `working-directory` | `.` | The directory that contains the crate's `mise.toml` |
 | `advisories` | `true` | Runs `mise run deny:advisories` in `Static checks` |
 | `semver` | `false` | Runs `mise run semver` and `cargo package`, for a published crate |
-| `timeout-minutes` | `8` | Cancels a hung `Verify`, `Semver` or `Package` step |
+| `coverage` | `false` | Runs `mise run verify:coverage` with `MISE_ENV=ci,coverage` on code changes |
+| `timeout-minutes` | `8` | Cancels a hung `Verify`, `Coverage`, `Semver` or `Package` step |
 | `build-runner` | `["ubuntu-26.04"]` | JSON array of build labels |
 | `read-only-runner` | `["ubuntu-26.04"]` | JSON array of labels for builds that cannot commit cache state |
 | `light-runner` | `ubuntu-26.04` | The label for light jobs |

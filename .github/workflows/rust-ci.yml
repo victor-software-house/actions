@@ -24,8 +24,12 @@ on:
         description: Run semver and cargo package, for a published crate
         type: boolean
         default: false
+      coverage:
+        description: Run verify:coverage with MISE_ENV=ci,coverage on code changes
+        type: boolean
+        default: false
       timeout-minutes:
-        description: Cancels a hung Verify, Semver or Package step
+        description: Cancels a hung Verify, Coverage, Semver or Package step
         type: number
         default: 8
       build-runner:
@@ -742,6 +746,85 @@ jobs:
           done < <(jq -r '.packages[] | select(.publish != null and (.publish | length) == 0) | .name' <<<"$metadata")
           mise x -- cargo package --locked --all-features --workspace ${exclude_args[@]+"${exclude_args[@]}"}
 
+  # Runs llvm-cov nextest + doctest coverage and PR diff-coverage in its own
+  # mise profile (MISE_ENV=ci,coverage) so other shards never install
+  # llvm-tools or cargo-llvm-cov. Runs in parallel on code changes with
+  # read-only cache access and uploads lcov.info as a short-lived artifact.
+  coverage:
+    name: verify:coverage
+    needs: changes
+    if: >-
+      ${{ inputs.coverage
+      && !cancelled()
+      && !github.event.pull_request.draft
+      && github.event_name != 'schedule'
+      && needs.changes.outputs.scope != 'docs'
+      && needs.changes.outputs.scope != 'version' }}
+    runs-on: ${{ fromJSON(inputs.read-only-runner) }}
+    permissions:
+      contents: read
+      # The mise action's release mirror session token.
+      id-token: write
+    env:
+      MISE_ENV: >-
+        ${{ inputs.test-profiles != ''
+        && format('ci,coverage,{0}', inputs.test-profiles)
+        || 'ci,coverage' }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - *validate-cache-inputs
+      - name: Check out repository
+        timeout-minutes: 3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+          # PR diff-coverage diffs HEAD against HEAD^1 (the PR base commit).
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+      - *mount-ro-cache-volume
+      - *keep-toolchains
+      - *install-toolchain
+      - *remove-partial-toolchains
+      - *install-toolchain-retry
+      - *publish-mbx-cache
+      - *publish-mbx-volume
+      - name: Coverage
+        id: coverage
+        timeout-minutes: ${{ inputs.timeout-minutes }}
+        shell: bash
+        env:
+          MBX_REMOTE_MODE: read-only
+          COVERAGE_DIFF_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+          WORK_DIR: ${{ inputs.working-directory }}
+          TEST_PROFILES: ${{ inputs.test-profiles }}
+        run: |
+          norm_dir=$(printf '%s' "$WORK_DIR" | sed 's:^\./::;s:/*$::')
+          if [ -z "$norm_dir" ] || [ "$norm_dir" = "." ]; then
+            name="lcov"
+          else
+            safe_dir=$(printf '%s' "$norm_dir" | tr -c 'A-Za-z0-9._-' '-' | sed 's/^-*//;s/-*$//')
+            name="lcov-${safe_dir:-root}"
+          fi
+          if [ -n "$TEST_PROFILES" ]; then
+            safe_profiles=$(printf '%s' "$TEST_PROFILES" | tr -c 'A-Za-z0-9._-' '-' | sed 's/^-*//;s/-*$//')
+            [ -n "$safe_profiles" ] && name="${name}-${safe_profiles}"
+          fi
+          echo "artifact-name=$name" >> "$GITHUB_OUTPUT"
+          mise run verify:coverage
+      - name: Upload lcov artifact
+        if: ${{ !cancelled() && steps.coverage.outputs.artifact-name != '' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.coverage.outputs.artifact-name }}
+          path: ${{ inputs.working-directory }}/target/llvm-cov/lcov.info
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
+
   # The release freeze: check:registry fails while the default branch has a
   # version whose release is incomplete, after it waits for a running release
   # (VERCTL_RELEASE_WAIT, 1800 s when unset). It has its own job on the light
@@ -805,7 +888,7 @@ jobs:
   # grants it in the same change that moves its pin here.
   verify:
     name: Verify
-    needs: [changes, static, build, semver, package, registry]
+    needs: [changes, static, build, coverage, semver, package, registry]
     if: ${{ always() && !github.event.pull_request.draft }}
     runs-on: ${{ inputs.light-runner }}
     timeout-minutes: 2
@@ -816,4 +899,4 @@ jobs:
       - uses: victor-software-house/actions/verify-jobs@1c5fa491b36ade8795cca7288caf078851ff9520 # main, 2026-11-14
         with:
           needs: ${{ toJSON(needs) }}
-          jobs: static build semver package registry
+          jobs: static build coverage semver package registry
