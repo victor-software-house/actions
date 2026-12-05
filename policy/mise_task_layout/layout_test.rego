@@ -248,3 +248,21 @@ test_denies_shell_wrapping_script_files_in_toml_run if {
 		with data.mise_scripts as {}
 	count(good) == 0
 }
+
+test_denies_stuttering_script_filename if {
+	body := "#!/usr/bin/env nu\nlet x = 1\nprint $x\n"
+	bad := deny with input as [] with data.mise_scripts as {
+		"mise-tasks/check/nu.nu": body,
+		"mise-tasks/lint/sh.sh": "#!/bin/sh\nset -eu\necho ok\n",
+	}
+	bad == {
+		"mise-tasks/check/nu.nu repeats its extension in the file name; rename it to mise-tasks/check/nu/_default.nu to keep the same task name",
+		"mise-tasks/lint/sh.sh repeats its extension in the file name; rename it to mise-tasks/lint/sh/_default.sh to keep the same task name",
+	}
+
+	good := deny with input as [] with data.mise_scripts as {
+		"mise-tasks/check/nu/_default.nu": body,
+		"mise-tasks/format/toml.sh": "#!/bin/sh\nset -eu\necho ok\n",
+	}
+	count(good) == 0
+}
