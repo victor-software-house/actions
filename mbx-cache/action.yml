@@ -32,98 +32,14 @@ inputs:
 runs:
   using: composite
   steps:
-    # The job proves its identity with an OIDC token for the route's own URL,
-    # sent as the password of the ci.<key> login so the mirror's edge rule
-    # admits it. The Worker answers credentials for this repository's prefix,
-    # read-write only on a default-branch push or merge_group run. Every value of the
-    # answer is masked before anything prints, and curl reads each credential
-    # from its config on stdin, so none appears in a process's arguments.
-    # Without an OIDC token, an endpoint or an answer, mbx builds locally.
-    - name: Get remote cache credentials
-      id: credentials
-      shell: bash
-      env:
-        ENDPOINT: ${{ inputs.endpoint }}
-        KEY: ${{ inputs.key }}
-        TTL: ${{ inputs.ttl-minutes }}
-        GENERATION: ${{ inputs.generation }}
-      run: |
-        set -euo pipefail
-        backend=local
-        endpoint="${ENDPOINT%/}"
-        if [ -n "$endpoint" ]; then
-          case "$endpoint" in *://*) ;; *) endpoint="https://$endpoint" ;; esac
-          echo "::add-mask::$endpoint"
-          echo "::add-mask::${endpoint#*://}"
-        fi
-        if [ -n "$KEY" ]; then
-          echo "::add-mask::$KEY"
-        fi
-        route="$endpoint/mbx/credentials"
-        if [ -z "$endpoint" ]; then
-          echo "::warning::No endpoint, so mbx builds with its local store only"
-        elif [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
-          echo "::warning::This job has no OIDC token, so mbx builds with its local store only; grant id-token: write to use the remote cache"
-        else
-          oidc=$(printf 'header = "Authorization: bearer %s"\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
-            curl -fsS --connect-timeout 5 --max-time 10 --retry 2 --retry-max-time 20 --config - "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$route" |
-            sed -n 's/.*"value" *: *"\([^"]*\)".*/\1/p' || true)
-          reply=""
-          if [ -n "$oidc" ]; then
-            echo "::add-mask::$oidc"
-            if [ -n "$KEY" ]; then
-              credential=$(printf 'user = "ci.%s:%s"' "$KEY" "$oidc")
-            else
-              credential=$(printf 'header = "Authorization: Bearer %s"' "$oidc")
-            fi
-            body=$(printf '{"ttl_minutes": %s, "generation": "%s"}' "$TTL" "$GENERATION")
-            reply=$(printf '%s\n' "$credential" |
-              curl -fsS --connect-timeout 5 --max-time 10 --retry 2 --retry-max-time 20 --config - \
-                -X POST -H 'content-type: application/json' --data "$body" "$route" || true)
-          fi
-          field() { printf '%s' "$reply" | sed -n "s/.*\"$1\" *: *\"\([^\"]*\)\".*/\1/p"; }
-          remote_url=$(field remote_url)
-          # A partial answer would leave mbx a broken remote, so the remote
-          # backend needs the URL and all three credential values.
-          if [ -n "$remote_url" ] && [ -n "$(field access_key_id)" ] &&
-            [ -n "$(field secret_access_key)" ] && [ -n "$(field session_token)" ]; then
-            for name in remote_url s3_endpoint namespace access_key_id secret_access_key session_token; do
-              value=$(field "$name")
-              [ -z "$value" ] || echo "::add-mask::$value"
-            done
-            mode=$(field mode)
-            {
-              echo "AWS_ACCESS_KEY_ID=$(field access_key_id)"
-              echo "AWS_SECRET_ACCESS_KEY=$(field secret_access_key)"
-              echo "AWS_SESSION_TOKEN=$(field session_token)"
-              echo "MBX_REMOTE_URL=$remote_url"
-              echo "MBX_REMOTE_NAMESPACE=$(field namespace)"
-              echo "MBX_REMOTE_S3_ENDPOINT=$(field s3_endpoint)"
-              echo "MBX_REMOTE_S3_REGION=$(field s3_region)"
-              echo "MBX_REMOTE_MODE=$mode"
-              # mbx narrows GitHub Actions runs outside a protected-branch push
-              # (such as merge_group) to read-only unless writes are trusted.
-              # The Worker already checked the OIDC token and signed an
-              # object-read-write credential only for trusted refs.
-              if [ "$mode" = "read-write" ]; then
-                echo "MBX_REMOTE_TRUST_WRITES=true"
-              fi
-            } >>"$GITHUB_ENV"
-            backend=remote
-            echo "The remote cache is $mode until $(field expires_at)"
-          else
-            echo "::warning::Could not get remote cache credentials; mbx builds with its local store only"
-          fi
-        fi
-        echo "backend=$backend" >>"$GITHUB_OUTPUT"
-        {
-          echo "MBX_SUMMARY=off"
-          echo "MBX_SAVINGS=off"
-        } >>"$GITHUB_ENV"
-
-    # With backend remote and no remote inputs, the action keeps the values
-    # exported above; it then runs mbx doctor.
-    - uses: victor-software-house/mr-boxington-action@535e3459742146fa60f90ac2752e9e524c92e0f7 # v1.7.4-vsh.1
+    - uses: victor-software-house/mr-boxington-action@ebb7a11fae86327403e3d9004b14fb1fdee2d146 # v1.8.1-vsh.1
       with:
-        backend: ${{ steps.credentials.outputs.backend }}
+        backend: remote
+        remote-credentials-broker: "true"
+        remote-credentials-endpoint: ${{ inputs.endpoint }}
+        remote-credentials-key: ${{ inputs.key }}
+        remote-credentials-ttl-minutes: ${{ inputs.ttl-minutes }}
+        remote-credentials-generation: ${{ inputs.generation }}
         version: ${{ inputs.version }}
+        summary: off
+        savings: off
