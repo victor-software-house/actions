@@ -138,8 +138,11 @@ if grep -q 'VSH_MISE_LOCK_HASH' "$tmp/env-customkey"; then
   exit 1
 fi
 
-# 10. Explicit MISE_DISABLE_TOOLS=swift shares the exact same cache key as auto-disabled runner Swift.
+# 10. Explicit MISE_DISABLE_TOOLS=swift shares the exact same cache key as auto-disabled runner Swift
+# and persists MISE_DISABLE_TOOLS to GITHUB_ENV for subsequent steps.
 run_case explicit_disable RUNNER_OS=Linux MISE_ENV=ci INSTALL_MODE=true USE_RUNNER_SWIFT=true MISE_DISABLE_TOOLS=swift
+[ "$(env_val explicit_disable MISE_DISABLE_TOOLS)" = "swift" ] || { echo "FAIL case 10: explicit MISE_DISABLE_TOOLS must persist to GITHUB_ENV" >&2; exit 1; }
+[ "$(out_val explicit_disable disable_tools)" = "swift" ] || { echo "FAIL case 10: expected disable_tools output swift" >&2; exit 1; }
 hash10=$(out_val explicit_disable lock_hash)
 [ "$hash10" = "$hash1" ] || { echo "FAIL case 10: explicit MISE_DISABLE_TOOLS=swift diverged from auto-disabled runner Swift ($hash10 vs $hash1)" >&2; exit 1; }
 
