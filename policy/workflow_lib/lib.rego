@@ -111,10 +111,11 @@ on_pull_request if {
 }
 
 # The repository's config, from conftest --data: workflow_policy holds
-# parameters and exceptions. It is optional.
+# parameters and exceptions. It is optional, and a starter config.yaml with
+# only comments under `workflow_policy:` parses as null.
 default config := {}
 
-config := data.workflow_policy
+config := data.workflow_policy if is_object(data.workflow_policy)
 
 # A rule's parameter: the repository's workflow_policy.<rule>.<name>, which
 # replaces the default whole, else workflow_policy_defaults.<rule>.<name> from
