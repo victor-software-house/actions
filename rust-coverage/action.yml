@@ -1,0 +1,63 @@
+name: rust-coverage
+description: >-
+  Run cargo-llvm-cov workspace and PR diff coverage in Nushell, publish a
+  Markdown step summary, and enforce configured line, region, and diff floors
+author: victor-software-house
+
+inputs:
+  working-directory:
+    description: Directory containing the Rust workspace
+    default: .
+  min-lines:
+    description: Minimum workspace line coverage percentage (0 disables)
+    default: "80"
+  min-regions:
+    description: Minimum workspace region coverage percentage (0 disables)
+    default: "75"
+  min-diff:
+    description: Minimum PR changed-line coverage percentage (0 disables)
+    default: "85"
+  doctests:
+    description: Include nightly doctests in coverage collection
+    default: "false"
+  diff-base:
+    description: Base git ref for PR changed-line coverage (empty skips diff coverage)
+    default: ""
+  generated-paths:
+    description: JSON array of glob patterns excluded from coverage reports
+    default: "[]"
+  test-profiles:
+    description: Comma-separated mise test profiles included in the lcov artifact name
+    default: ""
+  rust-nightly:
+    description: Nightly toolchain name required when doctests is true (defaults to RUST_NIGHTLY)
+    default: ""
+  nushell-version:
+    description: Fallback Nushell version when nu is not already on PATH
+    default: "0.117.0"
+
+outputs:
+  artifact-name:
+    description: Normalized artifact name for uploading target/llvm-cov/lcov.info
+    value: ${{ steps.coverage.outputs.artifact-name }}
+
+runs:
+  using: composite
+  steps:
+    - name: Run Rust coverage
+      id: coverage
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        CARGO_TARGET_DIR: target/llvm-cov-target
+        WORK_DIR: ${{ inputs.working-directory }}
+        TEST_PROFILES: ${{ inputs.test-profiles }}
+        RUST_COVERAGE_MIN_LINES: ${{ inputs.min-lines }}
+        RUST_COVERAGE_MIN_REGIONS: ${{ inputs.min-regions }}
+        RUST_COVERAGE_MIN_DIFF: ${{ inputs.min-diff }}
+        RUST_COVERAGE_DOCTESTS: ${{ inputs.doctests }}
+        COVERAGE_DIFF_BASE: ${{ inputs.diff-base }}
+        RUST_COVERAGE_GENERATED_PATHS: ${{ inputs.generated-paths }}
+        RUST_COVERAGE_NIGHTLY: ${{ inputs.rust-nightly }}
+        NUSHELL_VERSION: ${{ inputs.nushell-version }}
+      run: '"$GITHUB_ACTION_PATH/run.sh"'

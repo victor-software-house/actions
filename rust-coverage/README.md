@@ -1,0 +1,46 @@
+# rust-coverage
+
+Composite action that runs `cargo-llvm-cov` over a Rust workspace and computes PR changed-line coverage from `lcov.info` and `git diff`.
+It writes a Markdown table to `GITHUB_STEP_SUMMARY` and enforces line, region, and diff floors.
+
+## Inputs
+
+| Input | Default | Purpose |
+|:--|:--|:--|
+| `working-directory` | `.` | Directory containing the Rust workspace |
+| `min-lines` | `"80"` | Minimum workspace line coverage percentage (`0` disables) |
+| `min-regions` | `"75"` | Minimum workspace region coverage percentage (`0` disables) |
+| `min-diff` | `"85"` | Minimum PR changed-line coverage percentage (`0` disables) |
+| `doctests` | `"false"` | Include nightly doctests in coverage collection |
+| `diff-base` | `""` | Base git ref for PR changed-line coverage; empty skips diff coverage |
+| `generated-paths` | `"[]"` | JSON array of glob patterns excluded from coverage reports |
+| `test-profiles` | `""` | Comma-separated mise test profiles appended to `artifact-name` |
+| `rust-nightly` | `""` | Nightly toolchain name when `doctests` is `"true"` (defaults to `RUST_NIGHTLY`) |
+| `nushell-version` | `"0.117.0"` | Fallback Nushell version when `nu` is not already on `PATH` |
+
+## Outputs
+
+| Output | Purpose |
+|:--|:--|
+| `artifact-name` | Normalized artifact name for uploading `target/llvm-cov/lcov.info` |
+
+## Usage
+
+```yaml
+- id: coverage
+  uses: victor-software-house/actions/rust-coverage@<commit> # main, 2026-12-05
+  with:
+    working-directory: .
+    min-lines: "80"
+    min-regions: "75"
+    min-diff: "85"
+    diff-base: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+    generated-paths: '["crates/*-api/src/generated/**"]'
+```
+
+## Notes
+
+- Files starting with `// @generated` within the first 12 comment lines are excluded automatically alongside `generated-paths`.
+- Callers provide `cargo-llvm-cov` (and `cargo-nextest` if preferred) via the job's locked mise environment (`MISE_ENV=ci,coverage`).
+- When `nu` is pinned in `mise.coverage.toml`, the action uses it directly.
+  Otherwise it falls back to `mise exec nushell@<nushell-version>`.
