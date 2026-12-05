@@ -17,6 +17,7 @@ Each piece lives here once, and every repository that uses it pins one commit.
 | `macos-signing/` | Actions that load and remove the macOS signing identities | [macos-signing](macos-signing/README.md) |
 | `musl-tools/` | An action that installs a native Linux musl C compiler and exports `CC_<triple>` | [musl-tools](musl-tools/README.md) |
 | `.github/workflows/rust-ci.yml` | A reusable workflow: Rust build, tests and checks behind one `Verify` job | [Rust CI](docs/rust-ci.md) |
+| `.github/workflows/rust-perf.yml` | A reusable workflow: sharded Gungraun and Valgrind performance checks behind one `Perf` job | [Rust Perf](docs/rust-perf.md) |
 | `.github/workflows/bun-ci.yml` | A reusable workflow: a Bun repository's `mise run verify` behind one `Verify` job | [Bun CI](docs/bun-ci.md) |
 | `.github/workflows/mise-tasks-ci.yml` | A reusable workflow: a task-group repository's `mise run verify` behind one `Verify` job, and a `Publish` job that pushes each changed group to GHCR | [Mise tasks CI](docs/mise-tasks-ci.md) |
 | `.github/workflows/nix-host.yml` | A reusable workflow: builds one NixOS system on a native runner and, in the merge queue, uploads the closure to an S3-compatible Nix cache | [Nix host](docs/nix-host.md) |
