@@ -116,6 +116,10 @@ runs:
           fi
         fi
         echo "backend=$backend" >>"$GITHUB_OUTPUT"
+        {
+          echo "MBX_SUMMARY=off"
+          echo "MBX_SAVINGS=off"
+        } >>"$GITHUB_ENV"
 
     # With backend remote and no remote inputs, the action keeps the values
     # exported above; it then runs mbx doctor.

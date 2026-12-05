@@ -118,6 +118,8 @@ env:
   # tasks of the same run missed. Collection runs once, after the build, in a
   # cache volume's own trim step at the end of the job.
   MBX_GC_AUTO: "0"
+  MBX_SUMMARY: "off"
+  MBX_SAVINGS: "off"
 
 jobs:
   # Classifies pull requests and merge groups as docs, version, or code through
