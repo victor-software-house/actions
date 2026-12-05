@@ -53,10 +53,10 @@ The action runs the organization's fork of `jdx/mise-action`,
 The action saves the tools cache after the job.
 A run on the default branch saves the cache that pull requests read.
 
-- When `cache_key` is empty and active `mise*.lock` files exist (`mise.lock`, the platform lock, and each `MISE_ENV` lock), the action keys the cache on those lockfiles plus the effective `install` and `MISE_DISABLE_TOOLS` state.
-  Editing tasks or comments in `mise.toml` or updating `mise.dev.lock` does not bust the CI tools cache.
-- On Linux, when `use-runner-swift` is `true` and the runner already ships the exact Swift version pinned in `mise.linux.toml` or `mise.toml`, the action appends `swift` to `MISE_DISABLE_TOOLS`.
-  That avoids downloading and extracting a duplicate Swift toolchain archive when the image already provides the same release, while installing the locked Swift archive whenever the pinned version differs.
+- When `cache_key` is empty and active `mise*.lock` files exist (`mise.lock`, the platform lock, and each `MISE_ENV` lock), the action keys the cache on those lockfiles, the `[tools]` sections of the active `mise*.toml` files, and the effective `install` and `MISE_DISABLE_TOOLS` state.
+  Editing tasks, env, settings, or comments in `mise.toml` or updating `mise.dev.lock` does not bust the CI tools cache.
+- On Linux, when `use-runner-swift` is `true` and the runner already ships the exact Swift version pinned in the highest-precedence active mise config (`mise.<MISE_ENV>.toml`, `mise.linux.toml`, or `mise.toml`), the action appends `swift` to `MISE_DISABLE_TOOLS`.
+  That avoids downloading and extracting a duplicate Swift toolchain archive when the image already provides the same release, while installing the locked Swift archive whenever the pinned version differs or uses a non-string tool specification.
 
 ## Inputs
 

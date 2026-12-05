@@ -150,6 +150,7 @@ runs:
         fi
 
     - name: Prepare tools cache key and preinstalled toolboxes
+      id: prepare
       shell: sh
       env:
         WORK_DIR: ${{ inputs.working_directory }}
@@ -172,8 +173,7 @@ runs:
         install: ${{ inputs.install }}
         install_args: ${{ inputs.install_args }}
         cache: ${{ inputs.cache }}
-        cache_key: >-
-          ${{ inputs.cache_key || '{{#if env.VSH_MISE_LOCK_HASH}}{{cache_key_prefix}}-{{platform}}{{#if version}}-{{version}}{{/if}}{{#if mise_env}}-{{mise_env}}{{/if}}{{#if install_args_hash}}-{{install_args_hash}}{{/if}}{{#if plugins_hash}}-{{plugins_hash}}{{/if}}-lock-{{env.VSH_MISE_LOCK_HASH}}{{else}}{{default}}{{/if}}' }}
+        cache_key: ${{ inputs.cache_key || steps.prepare.outputs.cache_key }}
         cache_save_post: ${{ inputs.cache_save_post }}
         cache_save: ${{ inputs.cache_save }}
         cache_key_prefix: ${{ inputs.cache_key_prefix }}
