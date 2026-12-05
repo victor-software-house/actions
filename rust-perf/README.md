@@ -30,7 +30,7 @@ Outputs: `shards` (JSON array of 1-based shard numbers), `artifact-name`.
 |:--|:--|:--|
 | `working-directory` | `.` | Directory containing the Rust workspace |
 | `shard` | `1/1` | Shard slice formatted as `i/N` |
-| `tolerance-pct` | `"0.5"` | Maximum allowed instruction count regression percentage |
+| `tolerance-pct` | `"0.5"` | Maximum allowed regression in instruction count (percent) |
 | `cache-sim` | `"true"` | Enable Callgrind cache simulation |
 | `nushell-version` | `"0.117.0"` | Fallback Nushell version when `nu` is not already on `PATH` |
 

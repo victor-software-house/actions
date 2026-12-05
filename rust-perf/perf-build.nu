@@ -27,11 +27,16 @@ def build-side [src_manifest: string, target_dir: string]: nothing -> table<name
     | sort-by name
 }
 
+def env-or [name: string, fallback: string]: nothing -> string {
+    let raw = ($env | get -o $name | default "")
+    if ($raw | is-empty) { $fallback } else { $raw }
+}
+
 def main [] {
-    let manifest = ($env.PERF_MANIFEST_PATH? | default "bench/Cargo.toml")
+    let manifest = (env-or "PERF_MANIFEST_PATH" "bench/Cargo.toml")
     let base_ref = ($env.PERF_BASE_REF? | default "")
-    let work_dir = ($env.WORK_DIR? | default ".")
-    let shards_raw = ($env.SHARDS? | default "1")
+    let work_dir = (env-or "WORK_DIR" ".")
+    let shards_raw = (env-or "SHARDS" "1")
 
     let shard_count = (validate-shards $shards_raw)
     let art_name = (artifact-name $work_dir)
@@ -68,7 +73,8 @@ def main [] {
             $has_base = true
             let base_src = $"($root_dir)/base-src"
             mkdir $base_src
-            ^git archive $base_ref | ^tar -x -C $base_src
+            let top = (^git rev-parse --show-toplevel | str trim)
+            ^git -C $top archive $base_ref | ^tar -x -C ($base_src | path expand)
             let base_benches = (build-side $"($base_src)/($rel_manifest)" $"($root_dir)/base")
             for row in $base_benches {
                 $base_map = ($base_map | upsert $row.name $row.exe)

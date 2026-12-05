@@ -8,8 +8,8 @@ It writes a Markdown table to `GITHUB_STEP_SUMMARY` and enforces line, region, a
 | Input | Default | Purpose |
 |:--|:--|:--|
 | `working-directory` | `.` | Directory containing the Rust workspace |
-| `min-lines` | `"80"` | Minimum workspace line coverage percentage (`0` disables) |
-| `min-regions` | `"75"` | Minimum workspace region coverage percentage (`0` disables) |
+| `min-lines` | `"80"` | Minimum share of workspace lines covered (`0` disables) |
+| `min-regions` | `"75"` | Minimum share of workspace regions covered (`0` disables) |
 | `min-diff` | `"85"` | Minimum PR changed-line coverage percentage (`0` disables) |
 | `doctests` | `"false"` | Include nightly doctests in coverage collection |
 | `diff-base` | `""` | Base git ref for PR changed-line coverage; empty skips diff coverage |

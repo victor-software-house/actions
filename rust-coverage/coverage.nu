@@ -4,8 +4,13 @@
 
 use cov.nu *
 
+def env-or [name: string, fallback: string]: nothing -> string {
+    let raw = ($env | get -o $name | default "")
+    if ($raw | is-empty) { $fallback } else { $raw }
+}
+
 def main [] {
-    let work_dir = ($env.WORK_DIR? | default ".")
+    let work_dir = (env-or "WORK_DIR" ".")
     let test_profiles = ($env.TEST_PROFILES? | default "")
     let art_name = (artifact-name $work_dir $test_profiles)
     if not ($env.GITHUB_OUTPUT? | default "" | is-empty) {
@@ -17,13 +22,13 @@ def main [] {
         exit 1
     }
 
-    let min_lines = ($env.RUST_COVERAGE_MIN_LINES? | default "80" | into float)
-    let min_regions = ($env.RUST_COVERAGE_MIN_REGIONS? | default "75" | into float)
-    let min_diff = ($env.RUST_COVERAGE_MIN_DIFF? | default "85" | into float)
-    let run_doctests = (($env.RUST_COVERAGE_DOCTESTS? | default "false") == "true")
+    let min_lines = (env-or "RUST_COVERAGE_MIN_LINES" "80" | into float)
+    let min_regions = (env-or "RUST_COVERAGE_MIN_REGIONS" "75" | into float)
+    let min_diff = (env-or "RUST_COVERAGE_MIN_DIFF" "85" | into float)
+    let run_doctests = ((env-or "RUST_COVERAGE_DOCTESTS" "false") == "true")
     let diff_base = ($env.COVERAGE_DIFF_BASE? | default "")
-    let raw_globs = ($env.RUST_COVERAGE_GENERATED_PATHS? | default "[]")
-    let generated_globs = if ($raw_globs | is-empty) { [] } else { $raw_globs | from json }
+    let raw_globs = (env-or "RUST_COVERAGE_GENERATED_PATHS" "[]")
+    let generated_globs = ($raw_globs | from json)
 
     let toolchain = if $run_doctests {
         let nightly_input = ($env.RUST_COVERAGE_NIGHTLY? | default "")

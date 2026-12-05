@@ -25,13 +25,18 @@ def detect-parallel []: nothing -> string {
     }
 }
 
+def env-or [name: string, fallback: string]: nothing -> string {
+    let raw = ($env | get -o $name | default "")
+    if ($raw | is-empty) { $fallback } else { $raw }
+}
+
 def main [] {
     let repo_root = (^pwd -P | str trim)
     let bundle_dir = $"($repo_root)/target/perf/bundle"
     let manifest_path = $"($bundle_dir)/manifest.json"
-    let shard_spec = ($env.SHARD? | default "1/1")
-    let tolerance = ($env.PERF_TOLERANCE_PCT? | default "0.5")
-    let cache_sim = (($env.PERF_CACHE_SIM? | default "true") != "false")
+    let shard_spec = (env-or "SHARD" "1/1")
+    let tolerance = (env-or "PERF_TOLERANCE_PCT" "0.5")
+    let cache_sim = ((env-or "PERF_CACHE_SIM" "true") != "false")
 
     if not ($manifest_path | path exists) {
         print -e $"perf bundle missing: ($manifest_path); run rust-perf/build first"

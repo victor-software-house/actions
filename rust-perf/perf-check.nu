@@ -1,8 +1,13 @@
 #!/usr/bin/env nu
 # Format, clippy, and unit-test an excluded Rust benchmark workspace.
 
+def env-or [name: string, fallback: string]: nothing -> string {
+    let raw = ($env | get -o $name | default "")
+    if ($raw | is-empty) { $fallback } else { $raw }
+}
+
 def main [] {
-    let manifest = ($env.PERF_MANIFEST_PATH? | default "bench/Cargo.toml")
+    let manifest = (env-or "PERF_MANIFEST_PATH" "bench/Cargo.toml")
     if not ($manifest | path exists) {
         print -e $"perf manifest not found: ($manifest)"
         exit 1
