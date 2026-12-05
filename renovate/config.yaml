@@ -90,7 +90,9 @@ customManagers:
     managerFilePatterns:
       - includes/pins.jinja
     matchStrings:
-      - "\\{#-?\\s*renovate:\\s*tag-commit\\s+depName=(?<depName>[^\\s]+?)\\s*-?#\\}\
+      - "\\{#-?\\s*renovate:\\s*tag-commit\\s+depName=(?<depName>[^\\s]+?)\
+        (?:\\s+versioning=(?<versioning>[^\\s]+?))?\
+        (?:\\s+extractVersion=(?<extractVersion>[^\\s]+?))?\\s*-?#\\}\
         \\r?\\n\\{%-?\\s*set\\s+[A-Za-z0-9_]+_commit\\s*=\\s*\"(?<currentDigest>[a-f0-9]{40})\"\\s*-?%\\}\
         \\r?\\n\\{%-?\\s*set\\s+[A-Za-z0-9_]+_version\\s*=\\s*\"(?<currentValue>v?[^\\s\"]+)\"\\s*-?%\\}"
     datasourceTemplate: github-tags
