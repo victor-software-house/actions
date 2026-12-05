@@ -798,13 +798,20 @@ jobs:
           MBX_REMOTE_MODE: read-only
           COVERAGE_DIFF_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
           WORK_DIR: ${{ inputs.working-directory }}
+          TEST_PROFILES: ${{ inputs.test-profiles }}
         run: |
-          if [ "$WORK_DIR" = "." ]; then
-            echo "artifact-name=lcov" >> "$GITHUB_OUTPUT"
+          norm_dir=$(printf '%s' "$WORK_DIR" | sed 's:^\./::;s:/*$::')
+          if [ -z "$norm_dir" ] || [ "$norm_dir" = "." ]; then
+            name="lcov"
           else
-            safe=$(printf '%s' "$WORK_DIR" | tr -c 'A-Za-z0-9._-' '-' | sed 's/^-*//;s/-*$//')
-            echo "artifact-name=lcov-${safe:-root}" >> "$GITHUB_OUTPUT"
+            safe_dir=$(printf '%s' "$norm_dir" | tr -c 'A-Za-z0-9._-' '-' | sed 's/^-*//;s/-*$//')
+            name="lcov-${safe_dir:-root}"
           fi
+          if [ -n "$TEST_PROFILES" ]; then
+            safe_profiles=$(printf '%s' "$TEST_PROFILES" | tr -c 'A-Za-z0-9._-' '-' | sed 's/^-*//;s/-*$//')
+            [ -n "$safe_profiles" ] && name="${name}-${safe_profiles}"
+          fi
+          echo "artifact-name=$name" >> "$GITHUB_OUTPUT"
           mise run verify:coverage
       - name: Upload lcov artifact
         if: ${{ !cancelled() && steps.coverage.outputs.artifact-name != '' }}
@@ -815,6 +822,7 @@ jobs:
           name: ${{ steps.coverage.outputs.artifact-name }}
           path: ${{ inputs.working-directory }}/target/llvm-cov/lcov.info
           if-no-files-found: ignore
+          overwrite: true
           retention-days: 7
 
   # The release freeze: check:registry fails while the default branch has a
