@@ -7,12 +7,14 @@ import rego.v1
 top_level := lib.param("permissions", "top_level")
 
 finding contains {"msg": msg} if {
+	lib.is_workflow
 	# object.get, because a missing key outside `not` would skip the rule.
 	not is_object(object.get(lib.workflow, "permissions", null))
 	msg := sprintf("top-level permissions must map each scope to one of: %s", [concat(", ", top_level)])
 }
 
 finding contains {"msg": msg} if {
+	lib.is_workflow
 	some scope, level in object.get(lib.workflow, "permissions", {})
 	not level in top_level
 	msg := sprintf("top-level permission %s is %s; grant it on the job that needs it", [scope, level])

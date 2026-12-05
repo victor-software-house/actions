@@ -1,17 +1,51 @@
-# What every workflow rule reads. conftest parses each workflow as YAML, so
-# `input` is the workflow. The pins rule reads the file as written, comments
-# included, from data.workflow_texts, which policy/texts.sh writes: conftest's
-# ignore parser would keep the comments, but it panics on any line that ends
-# in a backslash (go-ignore 0.3.1), so it never reads a workflow.
+# What every workflow and composite-action rule reads. conftest parses each
+# file as YAML, so `input` is the workflow or action document. The pins rule
+# reads the file as written, comments included, from data.workflow_texts,
+# which policy/texts.sh writes: conftest's ignore parser would keep the
+# comments, but it panics on any line that ends in a backslash (go-ignore
+# 0.3.1), so it never reads a workflow.
 package workflow_lib
 
 import rego.v1
 
 workflow := input
 
-lines := [{"number": i + 1, "text": line} | some i, line in split(data.workflow_texts[data.conftest.file.name], "\n")]
+is_composite_action if {
+	is_object(object.get(workflow, "runs", null))
+	not "jobs" in object.keys(workflow)
+}
 
-text_loaded if data.workflow_texts[data.conftest.file.name]
+is_workflow if not is_composite_action
+
+composite_steps := object.get(workflow, ["runs", "steps"], []) if is_composite_action
+
+composite_steps := [] if not is_composite_action
+
+full_path := concat("/", [data.conftest.file.dir, data.conftest.file.name]) if {
+	dir := object.get(data.conftest.file, "dir", "")
+	dir != ""
+	dir != "."
+}
+
+full_path := data.conftest.file.name if {
+	dir := object.get(data.conftest.file, "dir", "")
+	dir in {"", "."}
+}
+
+file_path := trim_prefix(full_path, concat("", [data.workflow_root, "/"])) if {
+	is_string(data.workflow_root)
+	startswith(full_path, concat("", [data.workflow_root, "/"]))
+} else := full_path
+
+raw_text := data.workflow_texts[file_path] if {
+	data.workflow_texts[file_path]
+} else := data.workflow_texts[data.conftest.file.name] if {
+	data.workflow_texts[data.conftest.file.name]
+}
+
+lines := [{"number": i + 1, "text": line} | some i, line in split(raw_text, "\n")]
+
+text_loaded if is_string(raw_text)
 
 jobs := object.get(workflow, "jobs", {})
 
@@ -46,10 +80,11 @@ unloaded(rule) if not data.workflow_policy_defaults[rule]
 unloaded_message := "the workflow policy's defaults are not loaded; pass its defaults.yaml with --data"
 
 # A repository's exceptions: entries in workflow_policy.exceptions, each with a
-# rule, a workflow file name and a reason, and optionally a job, and within
-# that job a step by its id or name. An entry with neither covers the whole
-# file; one with a job covers only what the rule reports for that job; a step
-# without its job covers nothing. An entry without a reason excepts nothing.
+# rule, a workflow or action file name (or repo-relative path) and a reason,
+# and optionally a job, and within that job a step by its id or name. An entry
+# with neither covers the whole file; one with a job covers only what the rule
+# reports for that job; a step without its job covers nothing. An entry without
+# a reason excepts nothing.
 exceptions := object.get(config, "exceptions", [])
 
 step_names(finding) := {name |
@@ -76,7 +111,7 @@ covers(entry, finding) if {
 reasons(rule, finding) := {trim_space(entry.reason) |
 	some entry in exceptions
 	entry.rule == rule
-	entry.file == data.conftest.file.name
+	entry.file in {file_path, data.conftest.file.name}
 	trim_space(object.get(entry, "reason", "")) != ""
 	covers(entry, finding)
 }

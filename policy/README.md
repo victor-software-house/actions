@@ -14,7 +14,8 @@ A repository picks the rules it runs.
 | `workflow_pins` | Every `uses:` names a full commit SHA and a version comment |
 | `workflow_mise_env` | Every step that runs mise loads the `ci` profile |
 | `workflow_scripts` | Every step runs one command, and its logic lives in a mise task or the tool |
-| `workflow_macos_signing` | macOS jobs ban ad-hoc signing and Intel targets, and wrap signing or notarization with `actions/macos-signing` |
+| `workflow_macos_signing` | macOS jobs and composite actions ban ad-hoc signing and Intel targets, and jobs wrap signing or notarization with `actions/macos-signing` |
+| `workflow_mise_pins` | Every literal mise version in workflows and composite actions matches `mise.toml` `min_version` |
 | `mise_task_layout` | Mise configs and tasks follow the unified layout with no nested `mise run/x/exec` or `&&` chains |
 
 ### workflow_drafts
@@ -103,12 +104,23 @@ A step that cannot be one command yet takes a step exception that names its job,
 
 ### workflow_macos_signing
 
-Checks macOS signing and architecture rules on workflows:
+Checks macOS signing and architecture rules on workflows and composite actions:
 
 - Rejects ad-hoc `codesign` identities (`-s -`, `-s-`, `-fs -`, `-fs-`, `--sign -`, `--sign=-`) and `CODE_SIGN_IDENTITY=-`.
 - Rejects Intel macOS runners (`macos-13`, `macos-*-intel`, `macos-*-large`; `-xlarge` is `arm64`) and `x86_64-apple-darwin` target triples.
 - Requires signing or notarization jobs to declare an `environment`, run `victor-software-house/actions/macos-signing@<sha>` first, and run `victor-software-house/actions/macos-signing/delete@<sha>` under `if: always()`.
 - Exempts read-only checks (`codesign --verify`, `codesign -d`, `codesign --display`).
+
+### workflow_mise_pins
+
+Checks that every literal mise version in workflows and composite actions matches `min_version` in `mise.toml`:
+
+- `victor-software-house/actions/mise@*` `with.version` in workflow or composite steps;
+- `with.mise-version` on reusable workflow job calls;
+- `workflow_call.inputs.mise-version.default`.
+
+`policy/texts.sh` emits `mise_toml_present` and `mise_min_version` alongside `workflow_texts`.
+When `mise.toml` is absent the rule passes; when `mise.toml` exists without a string `min_version` it fails.
 
 ### mise_task_layout
 

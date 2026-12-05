@@ -70,3 +70,17 @@ test_composite_tag_fails if {
 test_composite_local_path_fails if {
 	composite_denied(replace(composite, "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "./setup")) == {"line 5: uses ./setup must pin a commit SHA and name its release in a comment, such as @<sha> # v1.2.3"}
 }
+
+# Relative-path keys let several action.yml files coexist in one workflow_texts map.
+test_composite_relative_path_keys_do_not_collide if {
+	bad := replace(composite, "@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "@v7")
+	texts := {"actions/a/action.yml": composite, "actions/b/action.yml": bad}
+	count(workflow_pins.deny_pins) == 0 with input as f.lines(composite)
+		with data.workflow_root as "/repo"
+		with data.conftest.file as {"name": "action.yml", "dir": "/repo/actions/a"}
+		with data.workflow_texts as texts
+	workflow_pins.deny_pins == {"line 5: uses actions/checkout@v7 must pin a commit SHA and name its release in a comment, such as @<sha> # v1.2.3"} with input as f.lines(bad)
+		with data.workflow_root as "/repo"
+		with data.conftest.file as {"name": "action.yml", "dir": "/repo/actions/b"}
+		with data.workflow_texts as texts
+}
