@@ -47,6 +47,11 @@ inputs:
   cache_key_prefix:
     description: The prefix of the default tools cache key; change it to start a new cache
     default: mise-v1
+  use-runner-swift:
+    description: >-
+      Skip mise swift install on Linux when the runner already ships the exact
+      pinned Swift version
+    default: "true"
   sha256:
     description: The SHA-256 checksum the mise binary must match; empty checks only mise's signed checksums
     default: ""
@@ -144,6 +149,18 @@ runs:
           echo 'MISE_URL_REPLACEMENTS={"https://github.com/astral-sh/": "https://releases.astral.sh/github/"}' >>"$GITHUB_ENV"
         fi
 
+    - name: Prepare tools cache key and preinstalled toolboxes
+      id: prepare
+      shell: sh
+      env:
+        WORK_DIR: ${{ inputs.working_directory }}
+        INSTALL_MODE: ${{ inputs.install }}
+        CACHE_KEY_INPUT: ${{ inputs.cache_key }}
+        USE_RUNNER_SWIFT: ${{ inputs.use-runner-swift }}
+        INPUT_MISE_ENV: ${{ inputs.mise_env }}
+        RUNNER_OS: ${{ runner.os }}
+      run: sh "${{ github.action_path }}/prepare-cache.sh"
+
     # The fork applies MISE_URL_REPLACEMENTS to its own downloads of mise
     # (the binary, SHASUMS256.txt, its signature and the packslip), after it
     # restores the tools cache, so a cache hit downloads nothing. It falls
@@ -156,7 +173,7 @@ runs:
         install: ${{ inputs.install }}
         install_args: ${{ inputs.install_args }}
         cache: ${{ inputs.cache }}
-        cache_key: ${{ inputs.cache_key }}
+        cache_key: ${{ inputs.cache_key || steps.prepare.outputs.cache_key }}
         cache_save_post: ${{ inputs.cache_save_post }}
         cache_save: ${{ inputs.cache_save }}
         cache_key_prefix: ${{ inputs.cache_key_prefix }}

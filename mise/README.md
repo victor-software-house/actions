@@ -53,6 +53,12 @@ The action runs the organization's fork of `jdx/mise-action`,
 The action saves the tools cache after the job.
 A run on the default branch saves the cache that pull requests read.
 
+- When `cache_key` is empty and active `mise*.lock` files exist, the action hashes those lockfiles, the active `[tools]` sections, `install`, and `MISE_DISABLE_TOOLS`.
+  Edits to tasks, env, settings, comments, or `mise.dev.lock` do not bust the CI tools cache.
+- On Linux, `use-runner-swift` checks the runner's `swift --version` against the highest-precedence active Swift pin.
+  On an exact match, the action appends `swift` to `MISE_DISABLE_TOOLS` and reuses the runner toolchain.
+  When the pinned version differs or uses a table or array form, mise installs the locked archive.
+
 ## Inputs
 
 | Input | Default | Effect |
@@ -65,10 +71,11 @@ A run on the default branch saves the cache that pull requests read.
 | `working_directory` | empty | The directory mise runs in |
 | `mise_env` | empty | The mise environments to load as `MISE_ENV`; empty leaves `MISE_ENV` unchanged |
 | `cache` | `true` | `false` turns the tools cache off |
-| `cache_key` | empty | The cache key template; empty takes the fork's default |
+| `cache_key` | empty | The cache key template; empty hashes active `mise*.lock` files when present, else takes the fork's default |
 | `cache_save_post` | `true` | Saves the cache after the job; `false` saves it right after the install |
 | `cache_save` | `true` | `false` only reads the cache |
 | `cache_key_prefix` | `mise-v1` | The default key's prefix; change it to start a new cache |
+| `use-runner-swift` | `true` | On Linux, skip `mise`'s Swift install when the runner already ships the exact pinned Swift release |
 | `sha256` | empty | The checksum the mise binary must match, beside the signed checksums |
 
 Every input after `install` goes to the fork unchanged.
