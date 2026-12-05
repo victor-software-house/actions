@@ -25,9 +25,29 @@ on:
         type: boolean
         default: false
       coverage:
-        description: Run verify:coverage with MISE_ENV=ci,coverage on code changes
+        description: Run rust-coverage with MISE_ENV=ci,coverage on code changes
         type: boolean
         default: false
+      coverage-min-lines:
+        description: Minimum share of workspace lines covered (0 disables)
+        type: string
+        default: "80"
+      coverage-min-regions:
+        description: Minimum share of workspace regions covered (0 disables)
+        type: string
+        default: "75"
+      coverage-min-diff:
+        description: Minimum share of PR changed lines covered (0 disables)
+        type: string
+        default: "85"
+      coverage-doctests:
+        description: Include nightly doctests in coverage collection
+        type: boolean
+        default: false
+      coverage-generated-paths:
+        description: JSON array of glob patterns excluded from coverage reports
+        type: string
+        default: '[]'
       timeout-minutes:
         description: Cancels a hung Verify, Coverage, Semver or Package step
         type: number
@@ -793,26 +813,18 @@ jobs:
       - name: Coverage
         id: coverage
         timeout-minutes: ${{ inputs.timeout-minutes }}
-        shell: bash
+        uses: victor-software-house/actions/rust-coverage@1cbf5fa9f22a3ff5a07d8282135f259c4dbbf0ad # main, 2026-12-05
         env:
           MBX_REMOTE_MODE: read-only
-          COVERAGE_DIFF_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-          WORK_DIR: ${{ inputs.working-directory }}
-          TEST_PROFILES: ${{ inputs.test-profiles }}
-        run: |
-          norm_dir=$(printf '%s' "$WORK_DIR" | sed 's:^\./::;s:/*$::')
-          if [ -z "$norm_dir" ] || [ "$norm_dir" = "." ]; then
-            name="lcov"
-          else
-            safe_dir=$(printf '%s' "$norm_dir" | tr -c 'A-Za-z0-9._-' '-' | sed 's/^-*//;s/-*$//')
-            name="lcov-${safe_dir:-root}"
-          fi
-          if [ -n "$TEST_PROFILES" ]; then
-            safe_profiles=$(printf '%s' "$TEST_PROFILES" | tr -c 'A-Za-z0-9._-' '-' | sed 's/^-*//;s/-*$//')
-            [ -n "$safe_profiles" ] && name="${name}-${safe_profiles}"
-          fi
-          echo "artifact-name=$name" >> "$GITHUB_OUTPUT"
-          mise run verify:coverage
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          min-lines: ${{ inputs.coverage-min-lines }}
+          min-regions: ${{ inputs.coverage-min-regions }}
+          min-diff: ${{ inputs.coverage-min-diff }}
+          doctests: ${{ inputs.coverage-doctests }}
+          diff-base: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+          generated-paths: ${{ inputs.coverage-generated-paths }}
+          test-profiles: ${{ inputs.test-profiles }}
       - name: Upload lcov artifact
         if: ${{ !cancelled() && steps.coverage.outputs.artifact-name != '' }}
         continue-on-error: true

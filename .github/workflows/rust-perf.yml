@@ -15,6 +15,10 @@ on:
         description: The directory that contains the crate's mise.toml
         type: string
         default: .
+      manifest-path:
+        description: Path to the benchmark workspace Cargo.toml relative to working-directory
+        type: string
+        default: bench/Cargo.toml
       shards:
         description: Number of parallel Valgrind runner shards (1 to 16)
         type: number
@@ -123,39 +127,12 @@ jobs:
       - name: Build base and head perf binaries
         id: plan
         timeout-minutes: ${{ inputs.timeout-minutes }}
-        shell: bash
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
-          SHARDS: ${{ inputs.shards }}
-          WORK_DIR: ${{ inputs.working-directory }}
-        run: |
-          case "$SHARDS" in
-            ''|*[!0-9]*)
-              echo "::error::shards must be an integer between 1 and 16"
-              exit 1
-              ;;
-          esac
-          if [ "$SHARDS" -lt 1 ] || [ "$SHARDS" -gt 16 ]; then
-            echo "::error::shards must be between 1 and 16 (got $SHARDS)"
-            exit 1
-          fi
-          norm_dir=$(printf '%s' "$WORK_DIR" | sed 's:^\./::;s:/*$::')
-          if [ -z "$norm_dir" ] || [ "$norm_dir" = "." ]; then
-            artifact="perf-binaries"
-          else
-            safe_dir=$(printf '%s' "$norm_dir" | tr -c 'A-Za-z0-9._-' '-' | sed 's/^-*//;s/-*$//')
-            artifact="perf-binaries-${safe_dir:-root}"
-          fi
-          shards_json=$(jq -nc --argjson n "$SHARDS" '[range(1; ($n + 1))]')
-          if [ -n "$BASE_SHA" ]; then
-            mise run perf:build "$BASE_SHA"
-          else
-            mise run perf:build
-          fi
-          {
-            echo "shards=$shards_json"
-            echo "artifact-name=$artifact"
-          } >> "$GITHUB_OUTPUT"
+        uses: victor-software-house/actions/rust-perf/build@1cbf5fa9f22a3ff5a07d8282135f259c4dbbf0ad # main, 2026-12-05
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          manifest-path: ${{ inputs.manifest-path }}
+          base-ref: ${{ github.event.pull_request.base.sha || '' }}
+          shards: ${{ inputs.shards }}
       - name: Upload compiled perf binaries
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -200,11 +177,12 @@ jobs:
           path: ${{ inputs.working-directory }}/target/perf/bundle
       - name: Run Valgrind shard
         timeout-minutes: ${{ inputs.timeout-minutes }}
-        env:
-          SHARD: ${{ matrix.shard }}/${{ inputs.shards }}
-          PERF_TOLERANCE_PCT: ${{ inputs.tolerance-pct }}
-          PERF_CACHE_SIM: ${{ inputs.cache-sim }}
-        run: mise run perf:run
+        uses: victor-software-house/actions/rust-perf/run@1cbf5fa9f22a3ff5a07d8282135f259c4dbbf0ad # main, 2026-12-05
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          shard: ${{ matrix.shard }}/${{ inputs.shards }}
+          tolerance-pct: ${{ inputs.tolerance-pct }}
+          cache-sim: ${{ inputs.cache-sim }}
 
   check:
     name: Bench workspace checks
@@ -231,7 +209,10 @@ jobs:
       - *install-toolchain-retry
       - name: Check bench workspace
         timeout-minutes: ${{ inputs.timeout-minutes }}
-        run: mise run perf:check
+        uses: victor-software-house/actions/rust-perf/check@1cbf5fa9f22a3ff5a07d8282135f259c4dbbf0ad # main, 2026-12-05
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          manifest-path: ${{ inputs.manifest-path }}
 
   perf:
     name: Perf
