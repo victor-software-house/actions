@@ -256,11 +256,7 @@ export def format-floor [floor: float]: nothing -> string {
 }
 
 export def render-summary [
-    totals: record<
-        lines: record<covered: int, count: int, percent: float>
-        regions: record<covered: int, count: int, percent: float>
-        functions: record<covered: int, count: int, percent: float>
-    >
+    totals: record<lines: record<covered: int, count: int, percent: float>, regions: record<covered: int, count: int, percent: float>, functions: record<covered: int, count: int, percent: float>>
     floors: record<lines: float, regions: float, diff: float>
     diff: record<checked: bool, covered: int, total: int, percent: float, uncovered: list<string>>
 ]: nothing -> string {

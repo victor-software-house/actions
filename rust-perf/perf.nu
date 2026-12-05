@@ -92,15 +92,7 @@ export def select-shard [
     | each {|e| { bench: $e.item.bench, id: $e.item.id } }
 }
 
-export def extract-metrics [jsonl_text: string]: nothing -> record<
-    tool: string
-    base_ir: float
-    head_ir: float
-    cycles: float
-    l1_hit: float
-    dhat_bytes: float
-    dhat_blocks: int
-> {
+export def extract-metrics [jsonl_text: string]: nothing -> record<tool: string, base_ir: float, head_ir: float, cycles: float, l1_hit: float, dhat_bytes: float, dhat_blocks: int> {
     let fallback = {
         tool: "none"
         base_ir: 0.0
@@ -131,15 +123,7 @@ export def extract-metrics [jsonl_text: string]: nothing -> record<
 export def format-row [
     bench: string
     id: string
-    metrics: record<
-        tool: string
-        base_ir: float
-        head_ir: float
-        cycles: float
-        l1_hit: float
-        dhat_bytes: float
-        dhat_blocks: int
-    >
+    metrics: record<tool: string, base_ir: float, head_ir: float, cycles: float, l1_hit: float, dhat_bytes: float, dhat_blocks: int>
     status: string
 ]: nothing -> record {
     let delta = if $metrics.base_ir > 0.0 {
