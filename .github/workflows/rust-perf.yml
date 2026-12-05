@@ -1,0 +1,248 @@
+# Reusable sharded Rust performance workflow using Gungraun + Valgrind.
+# Compiles base and head benchmark binaries once at CODEGEN_UNITS=1 with
+# MBX_DISABLE=1, uploads them as a short-lived artifact, and fans out
+# Valgrind execution across N parallel shards beside a bench-workspace lint job.
+name: Rust Perf
+
+on:
+  workflow_call:
+    inputs:
+      mise-version:
+        description: The mise release to install
+        type: string
+        required: true
+      working-directory:
+        description: The directory that contains the crate's mise.toml
+        type: string
+        default: .
+      shards:
+        description: Number of parallel Valgrind runner shards (1 to 16)
+        type: number
+        default: 1
+      tolerance-pct:
+        description: Maximum allowed instruction count regression percentage
+        type: string
+        default: "0.5"
+      cache-sim:
+        description: Enable Callgrind cache simulation for cycles and L1/LL/RAM metrics
+        type: boolean
+        default: true
+      timeout-minutes:
+        description: Cancels a hung perf build, shard run, or bench check step
+        type: number
+        default: 20
+      build-runner:
+        description: JSON array of Linux x64 runner labels for build and Valgrind shards
+        type: string
+        default: '["ubuntu-26.04"]'
+      light-runner:
+        description: Runner label for the aggregate Perf job
+        type: string
+        default: ubuntu-26.04
+    secrets:
+      RELEASE_MIRROR_URL:
+        description: Release mirror address; without it, tools download from GitHub
+        required: false
+      RELEASE_MIRROR_CI_KEY:
+        description: Mirror edge key for CI tool downloads
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+  MISE_ENV: ci,bench
+  MBX_DISABLE: "1"
+
+jobs:
+  build:
+    name: Build perf binaries
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    runs-on: ${{ fromJSON(inputs.build-runner) }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      artifact-name: ${{ steps.plan.outputs.artifact-name }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - name: Check out repository
+        timeout-minutes: 3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+          fetch-depth: 0
+      - &keep-toolchains
+        name: Keep toolchains in mise cache
+        shell: bash
+        run: |
+          data_dir=${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}
+          {
+            echo "MISE_RUSTUP_HOME=$data_dir/rustup"
+            echo "MISE_CARGO_HOME=$data_dir/cargo"
+          } >> "$GITHUB_ENV"
+      - &install-toolchain
+        name: Install locked toolchain
+        id: toolchain
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: victor-software-house/actions/mise@709f38b9fd8a10a921917308bb8abe921182ce26 # main, 2026-11-26
+        env:
+          RUSTUP_DOWNLOAD_TIMEOUT: "30"
+          MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
+        with:
+          mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
+          mirror-key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
+          version: ${{ inputs.mise-version }}
+          working_directory: ${{ inputs.working-directory }}
+          cache: true
+          cache_save_post: "false"
+      - &install-toolchain-retry
+        name: Install locked toolchain (retry)
+        if: steps.toolchain.outcome == 'failure'
+        timeout-minutes: 5
+        uses: victor-software-house/actions/mise@709f38b9fd8a10a921917308bb8abe921182ce26 # main, 2026-11-26
+        env:
+          RUSTUP_DOWNLOAD_TIMEOUT: "30"
+          MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
+        with:
+          mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
+          mirror-key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
+          version: ${{ inputs.mise-version }}
+          working_directory: ${{ inputs.working-directory }}
+          cache: true
+          cache_save_post: "false"
+      - name: Build base and head perf binaries
+        id: plan
+        timeout-minutes: ${{ inputs.timeout-minutes }}
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+          SHARDS: ${{ inputs.shards }}
+          WORK_DIR: ${{ inputs.working-directory }}
+        run: |
+          case "$SHARDS" in
+            ''|*[!0-9]*)
+              echo "::error::shards must be an integer between 1 and 16"
+              exit 1
+              ;;
+          esac
+          if [ "$SHARDS" -lt 1 ] || [ "$SHARDS" -gt 16 ]; then
+            echo "::error::shards must be between 1 and 16 (got $SHARDS)"
+            exit 1
+          fi
+          norm_dir=$(printf '%s' "$WORK_DIR" | sed 's:^\./::;s:/*$::')
+          if [ -z "$norm_dir" ] || [ "$norm_dir" = "." ]; then
+            artifact="perf-binaries"
+          else
+            safe_dir=$(printf '%s' "$norm_dir" | tr -c 'A-Za-z0-9._-' '-' | sed 's/^-*//;s/-*$//')
+            artifact="perf-binaries-${safe_dir:-root}"
+          fi
+          shards_json=$(jq -nc --argjson n "$SHARDS" '[range(1; ($n + 1))]')
+          {
+            echo "shards=$shards_json"
+            echo "artifact-name=$artifact"
+          } >> "$GITHUB_OUTPUT"
+          if [ -n "$BASE_SHA" ]; then
+            mise run perf:build "$BASE_SHA"
+          else
+            mise run perf:build
+          fi
+      - name: Upload compiled perf binaries
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.plan.outputs.artifact-name }}
+          path: ${{ inputs.working-directory }}/target/perf/bundle
+          compression-level: 0
+          overwrite: true
+          retention-days: 1
+
+  run:
+    name: Perf shard ${{ matrix.shard }}/${{ inputs.shards }}
+    needs: build
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.build.outputs.shards) }}
+    runs-on: ${{ fromJSON(inputs.build-runner) }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - name: Check out repository
+        timeout-minutes: 3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - *keep-toolchains
+      - *install-toolchain
+      - *install-toolchain-retry
+      - name: Download compiled perf binaries
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact-name }}
+          path: ${{ inputs.working-directory }}/target/perf/bundle
+      - name: Run Valgrind shard
+        timeout-minutes: ${{ inputs.timeout-minutes }}
+        env:
+          SHARD: ${{ matrix.shard }}/${{ inputs.shards }}
+          PERF_TOLERANCE_PCT: ${{ inputs.tolerance-pct }}
+          PERF_CACHE_SIM: ${{ inputs.cache-sim }}
+        run: mise run perf:run
+
+  check:
+    name: Bench workspace checks
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    runs-on: ${{ fromJSON(inputs.build-runner) }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      MISE_ENV: ci
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - name: Check out repository
+        timeout-minutes: 3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - *keep-toolchains
+      - *install-toolchain
+      - *install-toolchain-retry
+      - name: Check bench workspace
+        timeout-minutes: ${{ inputs.timeout-minutes }}
+        run: mise run perf:check
+
+  perf:
+    name: Perf
+    needs: [build, run, check]
+    if: ${{ always() && !github.event.pull_request.draft }}
+    runs-on: ${{ inputs.light-runner }}
+    timeout-minutes: 2
+    permissions:
+      actions: read
+    steps:
+      - uses: victor-software-house/actions/verify-jobs@1c5fa491b36ade8795cca7288caf078851ff9520 # main, 2026-11-14
+        with:
+          needs: ${{ toJSON(needs) }}
+          jobs: build run check
