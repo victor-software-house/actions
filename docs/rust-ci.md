@@ -202,3 +202,4 @@ The `Verify` check reports a result in all three modes.
 | `cache-size` | `0` | The volume size in GB, matching the capacity label |
 | `test-profiles` | empty | Comma-separated mise profiles `Build and test` loads after `ci`, such as `test` |
 | `verify-tasks` | `["verify"]` | JSON array of mise task names or `{name, task, runner, shard}` shard objects run in parallel |
+| `version-check-compiles` | `false` | Configures read-only `mbx-cache` and `timeout-minutes` in `Static checks` when `check:versions` compiles the workspace |

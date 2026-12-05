@@ -88,6 +88,10 @@ on:
         description: JSON array of mise task names or {name, task, runner, shard} shard objects to run in parallel
         type: string
         default: '["verify"]'
+      version-check-compiles:
+        description: Configure read-only mbx cache and build timeout in Static checks when check:versions compiles the workspace
+        type: boolean
+        default: false
     secrets:
       RELEASE_MIRROR_URL:
         description: The release mirror's address; without it, tools download from GitHub and mbx builds locally
@@ -577,9 +581,14 @@ jobs:
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.scope != 'docs' }}
     runs-on: ${{ inputs.light-runner }}
     # No cache volume here, so the toolchain steps use the GitHub mise cache
-    # on every runner.
+    # on every runner. Only callers whose check:versions task compiles the
+    # workspace (such as verctl itself) fetch read-only mbx credentials here.
     env:
       TOOLCHAIN_CACHE: "true"
+      MBX_NEEDED: >-
+        ${{ inputs.version-check-compiles
+        && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+        && 'true' || 'false' }}
     permissions:
       contents: read
       # check:versions reads the pull request when verifying version changes.
@@ -603,6 +612,19 @@ jobs:
       - *install-toolchain
       - *remove-partial-toolchains
       - *install-toolchain-retry
+      # Configures mbx against the repository's remote cache; Static checks
+      # (when version-check-compiles is true), Semver, Package, and Coverage
+      # force MBX_REMOTE_MODE=read-only so none of them writes.
+      - &publish-mbx-cache
+        name: Cache builds with mbx
+        if: ${{ env.MBX_NEEDED == 'true' || (!inputs.cache-volume && env.MBX_NEEDED != 'false') }}
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: victor-software-house/actions/mbx-cache@18eca94f2ff7d434bbb736f0ff355bf7b284fc57 # main, 2026-12-02
+        with:
+          endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
+          key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
+          ttl-minutes: 120
       # When the repository defines verify:static, Static checks runs that
       # task so all zero-compile checks fail fast in one place instead of
       # repeating inside build shards. Otherwise it runs each standard static
@@ -630,17 +652,18 @@ jobs:
             exit 1
           fi
       # Verifies manifest versions match the default branch outside a Version
-      # PR, and replays verctl version on a Version PR so the diff is proven
+      # PR, and replays verctl bump on a Version PR so the diff is proven
       # even when Build and test is skipped.
       - name: Version check
         if: >-
           ${{ !cancelled()
           && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
           && (steps.toolchain.outcome == 'success' || steps.toolchain-retry.outcome == 'success') }}
-        timeout-minutes: 3
+        timeout-minutes: ${{ inputs.version-check-compiles && inputs.timeout-minutes || 3 }}
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          MBX_REMOTE_MODE: read-only
         run: |
           if ! mise tasks info check:versions >/dev/null 2>&1; then
             exit 0
@@ -700,18 +723,7 @@ jobs:
       - *install-toolchain
       - *remove-partial-toolchains
       - *install-toolchain-retry
-      # Configures mbx against the repository's remote cache; Semver and
-      # Package force MBX_REMOTE_MODE=read-only so neither job writes.
-      - &publish-mbx-cache
-        name: Cache builds with mbx
-        if: ${{ !inputs.cache-volume }}
-        continue-on-error: true
-        timeout-minutes: 3
-        uses: victor-software-house/actions/mbx-cache@18eca94f2ff7d434bbb736f0ff355bf7b284fc57 # main, 2026-12-02
-        with:
-          endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
-          key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
-          ttl-minutes: 120
+      - *publish-mbx-cache
       - &publish-mbx-volume
         name: Cache builds with mbx on the volume
         if: inputs.cache-volume
