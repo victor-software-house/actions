@@ -118,6 +118,8 @@ env:
   # tasks of the same run missed. Collection runs once, after the build, in a
   # cache volume's own trim step at the end of the job.
   MBX_GC_AUTO: "0"
+  MBX_SUMMARY: "off"
+  MBX_SAVINGS: "off"
 
 jobs:
   # Classifies pull requests and merge groups as docs, version, or code through
@@ -434,10 +436,12 @@ jobs:
         if: needs.changes.outputs.scope != 'docs' && inputs.cache-volume && !matrix.task.runner
         continue-on-error: true
         timeout-minutes: 2
-        uses: victor-software-house/mr-boxington-action@535e3459742146fa60f90ac2752e9e524c92e0f7 # v1.7.4-vsh.1
+        uses: victor-software-house/mr-boxington-action@ebb7a11fae86327403e3d9004b14fb1fdee2d146 # v1.8.1-vsh.1
         with:
           working-directory: ${{ inputs.working-directory }}
           backend: local
+          summary: off
+          savings: off
       # A pull request runs only the tests its diff can reach; a merge queue
       # run, a push and a dispatch run every test. The selection is a nextest
       # filterset in TEST_FILTERSET, which a repository's test task passes to
@@ -713,10 +717,12 @@ jobs:
         if: inputs.cache-volume
         continue-on-error: true
         timeout-minutes: 2
-        uses: victor-software-house/mr-boxington-action@535e3459742146fa60f90ac2752e9e524c92e0f7 # v1.7.4-vsh.1
+        uses: victor-software-house/mr-boxington-action@ebb7a11fae86327403e3d9004b14fb1fdee2d146 # v1.8.1-vsh.1
         with:
           working-directory: ${{ inputs.working-directory }}
           backend: local
+          summary: off
+          savings: off
       # Compares the public API with the last release on crates.io.
       - name: Semver
         timeout-minutes: ${{ inputs.timeout-minutes }}
