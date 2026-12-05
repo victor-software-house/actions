@@ -187,7 +187,7 @@ The `Verify` check reports a result in all three modes.
 | `advisories` | `true` | Runs `mise run deny:advisories` in `Static checks` |
 | `semver` | `false` | Runs `mise run semver` and `cargo package`, for a published crate |
 | `coverage` | `false` | Runs `mise run verify:coverage` with `MISE_ENV=ci,coverage` on code changes |
-| `timeout-minutes` | `8` | Cancels a hung `Verify`, `Semver` or `Package` step |
+| `timeout-minutes` | `8` | Cancels a hung `Verify`, `Coverage`, `Semver` or `Package` step |
 | `build-runner` | `["ubuntu-26.04"]` | JSON array of build labels |
 | `read-only-runner` | `["ubuntu-26.04"]` | JSON array of labels for builds that cannot commit cache state |
 | `light-runner` | `ubuntu-26.04` | The label for light jobs |

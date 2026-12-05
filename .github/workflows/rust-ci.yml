@@ -29,7 +29,7 @@ on:
         type: boolean
         default: false
       timeout-minutes:
-        description: Cancels a hung Verify, Semver or Package step
+        description: Cancels a hung Verify, Coverage, Semver or Package step
         type: number
         default: 8
       build-runner:
@@ -791,18 +791,28 @@ jobs:
       - *publish-mbx-cache
       - *publish-mbx-volume
       - name: Coverage
+        id: coverage
         timeout-minutes: ${{ inputs.timeout-minutes }}
+        shell: bash
         env:
           MBX_REMOTE_MODE: read-only
           COVERAGE_DIFF_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-        run: mise run verify:coverage
+          WORK_DIR: ${{ inputs.working-directory }}
+        run: |
+          if [ "$WORK_DIR" = "." ]; then
+            echo "artifact-name=lcov" >> "$GITHUB_OUTPUT"
+          else
+            safe=$(printf '%s' "$WORK_DIR" | tr -c 'A-Za-z0-9._-' '-' | sed 's/^-*//;s/-*$//')
+            echo "artifact-name=lcov-${safe:-root}" >> "$GITHUB_OUTPUT"
+          fi
+          mise run verify:coverage
       - name: Upload lcov artifact
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.coverage.outputs.artifact-name != '' }}
         continue-on-error: true
         timeout-minutes: 2
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lcov
+          name: ${{ steps.coverage.outputs.artifact-name }}
           path: ${{ inputs.working-directory }}/target/llvm-cov/lcov.info
           if-no-files-found: ignore
           retention-days: 7
