@@ -76,11 +76,20 @@ test_composite_relative_path_keys_do_not_collide if {
 	bad := replace(composite, "@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "@v7")
 	texts := {"actions/a/action.yml": composite, "actions/b/action.yml": bad}
 	count(workflow_pins.deny_pins) == 0 with input as f.lines(composite)
-		with data.workflow_root as "/repo"
-		with data.conftest.file as {"name": "action.yml", "dir": "/repo/actions/a"}
+		with data.workflow_roots as ["/tmp/repo", "/private/tmp/repo"]
+		with data.conftest.file as {"name": "action.yml", "dir": "/tmp/repo/actions/a"}
 		with data.workflow_texts as texts
 	workflow_pins.deny_pins == {"line 5: uses actions/checkout@v7 must pin a commit SHA and name its release in a comment, such as @<sha> # v1.2.3"} with input as f.lines(bad)
-		with data.workflow_root as "/repo"
-		with data.conftest.file as {"name": "action.yml", "dir": "/repo/actions/b"}
+		with data.workflow_roots as ["/tmp/repo", "/private/tmp/repo"]
+		with data.conftest.file as {"name": "action.yml", "dir": "/private/tmp/repo/actions/b"}
 		with data.workflow_texts as texts
+}
+
+# With workflow_roots loaded, a nested action never falls back to a root action.yml text.
+test_composite_does_not_fall_back_to_root_action_text if {
+	bad := replace(composite, "@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "@v7")
+	workflow_pins.deny_pins == {"the workflow's text is not loaded; pass policy/texts.sh's output with --data"} with input as f.lines(bad)
+		with data.workflow_roots as ["/repo"]
+		with data.conftest.file as {"name": "action.yml", "dir": "/repo/actions/nested"}
+		with data.workflow_texts as {"action.yml": composite}
 }

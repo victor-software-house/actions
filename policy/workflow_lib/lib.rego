@@ -32,14 +32,28 @@ full_path := data.conftest.file.name if {
 	dir in {"", "."}
 }
 
-file_path := trim_prefix(full_path, concat("", [data.workflow_root, "/"])) if {
-	is_string(data.workflow_root)
-	startswith(full_path, concat("", [data.workflow_root, "/"]))
+roots contains root if {
+	some root in data.workflow_roots
+	is_string(root)
+}
+
+roots contains data.workflow_root if is_string(data.workflow_root)
+
+has_roots if count(roots) > 0
+
+matched_relative_paths contains trim_prefix(full_path, concat("", [root, "/"])) if {
+	some root in roots
+	startswith(full_path, concat("", [root, "/"]))
+}
+
+file_path := min(matched_relative_paths) if {
+	count(matched_relative_paths) > 0
 } else := full_path
 
 raw_text := data.workflow_texts[file_path] if {
 	data.workflow_texts[file_path]
 } else := data.workflow_texts[data.conftest.file.name] if {
+	not has_roots
 	data.workflow_texts[data.conftest.file.name]
 }
 
@@ -80,11 +94,11 @@ unloaded(rule) if not data.workflow_policy_defaults[rule]
 unloaded_message := "the workflow policy's defaults are not loaded; pass its defaults.yaml with --data"
 
 # A repository's exceptions: entries in workflow_policy.exceptions, each with a
-# rule, a workflow or action file name (or repo-relative path) and a reason,
-# and optionally a job, and within that job a step by its id or name. An entry
-# with neither covers the whole file; one with a job covers only what the rule
-# reports for that job; a step without its job covers nothing. An entry without
-# a reason excepts nothing.
+# rule, a workflow file name (or repo-relative path for composite actions) and
+# a reason, and optionally a job, and within that job a step by its id or name.
+# An entry with neither covers the whole file; one with a job covers only what
+# the rule reports for that job; a step without its job covers nothing. An entry
+# without a reason excepts nothing.
 exceptions := object.get(config, "exceptions", [])
 
 step_names(finding) := {name |
@@ -108,10 +122,17 @@ covers(entry, finding) if {
 	entry.step in step_names(finding)
 }
 
+exception_matches_file(entry) if entry.file == file_path
+
+exception_matches_file(entry) if {
+	is_workflow
+	entry.file == data.conftest.file.name
+}
+
 reasons(rule, finding) := {trim_space(entry.reason) |
 	some entry in exceptions
 	entry.rule == rule
-	entry.file in {file_path, data.conftest.file.name}
+	exception_matches_file(entry)
 	trim_space(object.get(entry, "reason", "")) != ""
 	covers(entry, finding)
 }

@@ -9,8 +9,13 @@
 # it early.
 set -eu
 if [ "$#" -eq 0 ]; then
-  root=$(pwd -P | sed 's/[\\"]/\\&/g')
-  printf 'workflow_root: "%s"\n' "$root"
+  logical_root=$(pwd | sed 's/[\\"]/\\&/g')
+  physical_root=$(pwd -P | sed 's/[\\"]/\\&/g')
+  printf 'workflow_roots:\n'
+  printf '  - "%s"\n' "$logical_root"
+  if [ "$physical_root" != "$logical_root" ]; then
+    printf '  - "%s"\n' "$physical_root"
+  fi
   if [ -f mise.toml ]; then
     printf 'mise_toml_present: true\n'
     min_ver=$(awk -v sq="'" '
