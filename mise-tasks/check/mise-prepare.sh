@@ -47,9 +47,10 @@ out_val() {
   sed -n "s/^$2=//p" "$tmp/out-$1"
 }
 
-# 1. Matching system Swift on Linux disables mise swift and emits lock_hash/cache_key outputs.
+# 1. Matching system Swift on Linux disables mise swift and emits disable_tools/lock_hash/cache_key outputs.
 run_case match RUNNER_OS=Linux MISE_ENV=ci INSTALL_MODE=true USE_RUNNER_SWIFT=true
 [ "$(env_val match MISE_DISABLE_TOOLS)" = "swift" ] || { echo "FAIL case 1: expected MISE_DISABLE_TOOLS=swift" >&2; exit 1; }
+[ "$(out_val match disable_tools)" = "swift" ] || { echo "FAIL case 1: expected disable_tools output swift" >&2; exit 1; }
 hash1=$(out_val match lock_hash)
 key1=$(out_val match cache_key)
 [ -n "$hash1" ] || { echo "FAIL case 1: missing lock_hash output" >&2; exit 1; }
@@ -126,6 +127,7 @@ rm "$work/mise.ci.toml"
 # 8. Existing MISE_DISABLE_TOOLS entry is preserved when appending swift.
 run_case append RUNNER_OS=Linux MISE_ENV=ci INSTALL_MODE=true USE_RUNNER_SWIFT=true MISE_DISABLE_TOOLS=rust
 [ "$(env_val append MISE_DISABLE_TOOLS)" = "rust,swift" ] || { echo "FAIL case 8: expected rust,swift" >&2; exit 1; }
+[ "$(out_val append disable_tools)" = "rust,swift" ] || { echo "FAIL case 8: expected disable_tools output rust,swift" >&2; exit 1; }
 
 # 9. Explicit cache_key emits empty lock_hash/cache_key outputs and leaves GITHUB_ENV free of cache hash vars.
 run_case customkey RUNNER_OS=Linux MISE_ENV=ci INSTALL_MODE=true CACHE_KEY_INPUT=custom

@@ -165,7 +165,11 @@ runs:
     # (the binary, SHASUMS256.txt, its signature and the packslip), after it
     # restores the tools cache, so a cache hit downloads nothing. It falls
     # back to GitHub with a warning when the mirror fails.
+    # Pass MISE_DISABLE_TOOLS via step env so a caller's step-level
+    # MISE_DISABLE_TOOLS: "" cannot shadow what prepare wrote to GITHUB_ENV.
     - uses: victor-software-house/mise-action@625ebcaf7be4a409df520cecb04b7a5c038a071d # v5.5.0.1
+      env:
+        MISE_DISABLE_TOOLS: ${{ steps.prepare.outputs.disable_tools }}
       with:
         version: ${{ inputs.version }}
         working_directory: ${{ inputs.working_directory }}
