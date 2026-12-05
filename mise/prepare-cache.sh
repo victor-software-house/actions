@@ -224,6 +224,7 @@ if [ -z "$cache_key_input" ]; then
 fi
 
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  printf 'disable_tools=%s\n' "$disable_tools" >>"$GITHUB_OUTPUT"
   printf 'lock_hash=%s\n' "$lock_hash" >>"$GITHUB_OUTPUT"
   printf 'cache_key=%s\n' "$cache_key_out" >>"$GITHUB_OUTPUT"
 fi
