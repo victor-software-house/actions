@@ -30,6 +30,12 @@ skip_msg := "job verify must skip drafts with if: ${{ !github.event.pull_request
 
 test_without_config_the_rule_fails if result(no_skip, {}) == {"deny": {skip_msg}, "warn": set()}
 
+# A starter config.yaml with only comments under `workflow_policy:` parses as null.
+test_null_config_falls_back_to_defaults if {
+	result(f.lines(f.workflow), null) == {"deny": set(), "warn": set()}
+	result(no_skip, null) == {"deny": {skip_msg}, "warn": set()}
+}
+
 test_file_exception_turns_failure_into_warning if {
 	result(no_skip, {"exceptions": [{"rule": "drafts", "file": "ci.yml", "reason": "a reusable caller"}]}) == {"deny": set(), "warn": {concat("", ["excepted (a reusable caller): ", skip_msg])}}
 }
