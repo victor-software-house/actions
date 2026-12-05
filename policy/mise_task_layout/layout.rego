@@ -3,7 +3,7 @@
 # mise TOML files (`mise.toml`, `mise.*.toml`, `.config/mise/conf.d/*.toml`,
 # and `mise-tasks/**/*.toml`) with `--data` from `policy/mise-scripts.sh`.
 #
-# Nine rules hold for every repository:
+# Ten rules hold for every repository:
 # 1. No executable script in mise-tasks/ with zero or one command line.
 # 2. No multi-line inline shell script or shebang inside a TOML `run` string.
 # 3. No `&&` chains inside a TOML `run` string.
@@ -15,6 +15,8 @@
 # 7. No TOML task invoking a mise-tasks/ file script through a shell or path.
 # 8. No deprecated Tera arg()/option()/flag() macros in TOML run strings.
 # 9. No inline MISE_ENV= assignments inside TOML run strings.
+# 10. No TOML `run` string invoking a script file through a shell, interpreter,
+#     or direct path; set `file = "<path>"` on the task instead.
 package mise_task_layout
 
 import rego.v1
@@ -28,6 +30,10 @@ chain_pattern := `(?:^|[^&])&&(?:[^&]|$)`
 mise_task_interp_pattern := "(?:^|[\\s;|&(`'\"{])(?:(?:bash|zsh|dash|ash|sh|bun|node|deno|python3?|nu|ruby)(?:\\s+-[A-Za-z]+)*\\s+|uv\\s+run(?:\\s+--?\\S+)*\\s+)[\"']?(?:[^\\s\"'`;|&()]*/)?(mise-tasks/[^\\s\"'`;|&)]+\\.[A-Za-z0-9]+)(?:[\\s\"'`;|&)]|$)"
 
 mise_task_direct_pattern := "(?:^|[;|&(`{]\\s*)(?:(?:env\\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=\\S+\\s+)*)?[\"']?(?:[^\\s\"'`;|&()]*/)?(mise-tasks/[^\\s\"'`;|&)]+\\.[A-Za-z0-9]+)(?:[\\s\"'`;|&)]|$)"
+
+script_file_interp_pattern := "^\\s*(?:env\\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=\\S+\\s+)*(?:(?:bash|zsh|dash|ash|sh|nu|python3?|ruby)(?:\\s+-[A-Za-z]+)*\\s+|uv\\s+run(?:\\s+--?\\S+)*\\s+)[\"']?([^\\s\"'`;|&()]+\\.(?:sh|bash|zsh|nu|py|rb))[\"']?(?:\\s|$)"
+
+script_file_direct_pattern := "^\\s*(?:env\\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=\\S+\\s+)*[\"']?([^\\s\"'`;|&()]+/[^\\s\"'`;|&()]+\\.(?:sh|bash|zsh|nu|py|rb))[\"']?(?:\\s|$)"
 
 deprecated_tera_arg_pattern := `\{\{\s*(?:arg|option|flag)\s*\(`
 
@@ -145,6 +151,13 @@ wrapped_mise_task_targets(cmd) := {target |
 	not startswith(target, "mise-tasks/lib/")
 }
 
+wrapped_script_file_targets(cmd) := {target |
+	some pattern in [script_file_interp_pattern, script_file_direct_pattern]
+	some match in regex.find_all_string_submatch_n(pattern, cmd, -1)
+	target := match[1]
+	not contains(target, "mise-tasks/")
+}
+
 mise_scripts_loaded if {
 	is_object(data.mise_scripts)
 }
@@ -256,4 +269,12 @@ deny contains msg if {
 	some cmd in task_runs(item.decl)
 	regex.match(inline_mise_env_pattern, strip_quotes(cmd))
 	msg := sprintf("%s task %q sets MISE_ENV inline; load profiles through mise config or the caller environment", [item.path, item.name])
+}
+
+# Rule 10: no TOML run string invoking a script file via interpreter or direct path.
+deny contains msg if {
+	some item in toml_tasks
+	some cmd in task_runs(item.decl)
+	some target in wrapped_script_file_targets(cmd)
+	msg := sprintf("%s task %q invokes script %s in run; set file = %q on the task instead", [item.path, item.name, target, target])
 }
