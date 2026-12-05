@@ -28,6 +28,8 @@ rust = { version = "1.100.0", profile = "minimal" }
 jq = "1.8.2"
 # check:policy runs the tests of the workflow policy in policy/.
 conftest = "0.71.1"
+# check:rust-actions runs the Nushell unit tests for rust-coverage and rust-perf.
+nushell = "0.117.0"
 
 # mise-tasks/ contains this repository's task fragments and file tasks.
 # An includes list replaces the default task dirs, so mise-tasks comes first.

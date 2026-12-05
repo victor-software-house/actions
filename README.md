@@ -16,6 +16,8 @@ Each piece lives here once, and every repository that uses it pins one commit.
 | `publish-task-groups/` | An action that publishes each task group of a repository as a one-layer OCI artifact on GHCR when its content changed | [publish-task-groups](publish-task-groups/README.md) |
 | `macos-signing/` | Actions that load and remove the macOS signing identities | [macos-signing](macos-signing/README.md) |
 | `musl-tools/` | An action that installs a native Linux musl C compiler and exports `CC_<triple>` | [musl-tools](musl-tools/README.md) |
+| `rust-coverage/` | An action that runs `cargo-llvm-cov` workspace and PR diff coverage in Nushell and enforces floors | [rust-coverage](rust-coverage/README.md) |
+| `rust-perf/` | Actions that compile, run, and check sharded Gungraun and Valgrind Rust performance suites in Nushell | [rust-perf](rust-perf/README.md) |
 | `.github/workflows/rust-ci.yml` | A reusable workflow: Rust build, tests and checks behind one `Verify` job | [Rust CI](docs/rust-ci.md) |
 | `.github/workflows/rust-perf.yml` | A reusable workflow: sharded Gungraun and Valgrind performance checks behind one `Perf` job | [Rust Perf](docs/rust-perf.md) |
 | `.github/workflows/bun-ci.yml` | A reusable workflow: a Bun repository's `mise run verify` behind one `Verify` job | [Bun CI](docs/bun-ci.md) |
@@ -65,3 +67,4 @@ includes = ["oci::ghcr.io/<owner>/tasks-<group>@sha256:<digest>"]
 | `check:policy` | Every rule in `policy/` passes its tests, then the pins rule runs over this repository's workflows |
 | `check:template-on` | `template:on` passes each `--data` answer to `copier update` as its own argument, and rejects a value without `=` and the keys `pieces` and `pieces_extra` |
 | `check:docs-probes` | `check:docs` fails each probe crate that breaks the docs standard, and passes the rest |
+| `check:rust-actions` | Unit tests for the `rust-coverage` and `rust-perf` Nushell action libraries |

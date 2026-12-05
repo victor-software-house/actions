@@ -1,0 +1,36 @@
+name: rust-perf-run
+description: >-
+  Execute one sharded Valgrind Gungraun slice against base binaries, render a
+  Markdown step summary, and fail on instruction regressions
+author: victor-software-house
+
+inputs:
+  working-directory:
+    description: Directory containing the Rust workspace
+    default: .
+  shard:
+    description: Shard slice formatted as i/N (1-based)
+    default: 1/1
+  tolerance-pct:
+    description: Maximum allowed instruction count regression percentage
+    default: "0.5"
+  cache-sim:
+    description: Enable Callgrind cache simulation for cycles and L1/LL/RAM metrics
+    default: "true"
+  nushell-version:
+    description: Fallback Nushell version when nu is not already on PATH
+    default: "0.117.0"
+
+runs:
+  using: composite
+  steps:
+    - name: Run Valgrind perf shard
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        MBX_DISABLE: "1"
+        SHARD: ${{ inputs.shard }}
+        PERF_TOLERANCE_PCT: ${{ inputs.tolerance-pct }}
+        PERF_CACHE_SIM: ${{ inputs.cache-sim }}
+        NUSHELL_VERSION: ${{ inputs.nushell-version }}
+      run: '"$GITHUB_ACTION_PATH/../run-nu.sh" perf-run.nu'

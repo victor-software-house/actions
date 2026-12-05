@@ -210,3 +210,28 @@ test_denies_inline_mise_env_in_toml if {
 	}] with data.mise_scripts as {}
 	count(bad) == 1
 }
+
+test_denies_shell_wrapping_script_files_in_toml_run if {
+	bad := deny with input as [{
+		"path": "mise-tasks/hooks.toml",
+		"contents": {
+			"hooks:lockfile": {"run": "sh template/.config/mise/scripts/hooks/lockfile.sh"},
+			"hooks:pushed": {"run": "bash template/.config/mise/scripts/hooks/pushed.sh"},
+			"nu_script": {"run": "nu scripts/check.nu"},
+			"py_script": {"run": "python3 scripts/check.py"},
+			"direct_script": {"run": "./scripts/check.sh"},
+		},
+	}] with data.mise_scripts as {}
+	count(bad) == 5
+
+	good := deny with input as [{
+		"path": "mise-tasks/hooks.toml",
+		"contents": {
+			"hooks:lockfile": {"file": "template/.config/mise/scripts/hooks/lockfile.sh"},
+			"nu_expr": {"run": "use lib/render.nu; render all"},
+			"bun_dev": {"run": "bun --watch src/server/index.ts"},
+			"inline_sh": {"run": "sh -c 'echo ok'"},
+		},
+	}] with data.mise_scripts as {}
+	count(good) == 0
+}

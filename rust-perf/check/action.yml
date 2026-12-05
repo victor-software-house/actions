@@ -1,0 +1,31 @@
+name: rust-perf-check
+description: >-
+  Run rustfmt, clippy, and unit tests on an excluded Rust benchmark workspace
+author: victor-software-house
+
+inputs:
+  working-directory:
+    description: Directory containing the Rust workspace
+    default: .
+  manifest-path:
+    description: Path to the benchmark workspace Cargo.toml relative to working-directory
+    default: bench/Cargo.toml
+  rustfmt-toolchain:
+    description: Optional rustfmt toolchain flag such as +nightly-2026-10-15 (defaults to RUSTFMT_TOOLCHAIN)
+    default: ""
+  nushell-version:
+    description: Fallback Nushell version when nu is not already on PATH
+    default: "0.117.0"
+
+runs:
+  using: composite
+  steps:
+    - name: Check bench workspace
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        CARGO_TARGET_DIR: target/bench-check
+        PERF_MANIFEST_PATH: ${{ inputs.manifest-path }}
+        PERF_RUSTFMT_TOOLCHAIN: ${{ inputs.rustfmt-toolchain }}
+        NUSHELL_VERSION: ${{ inputs.nushell-version }}
+      run: '"$GITHUB_ACTION_PATH/../run-nu.sh" perf-check.nu'

@@ -134,6 +134,7 @@ Checks `mise.toml`, `mise.*.toml`, `.config/mise/conf.d/*.toml`, `mise-tasks/**/
 - TOML tasks do not invoke scripts under `mise-tasks/` via a shell, interpreter, or path; place file tasks at their namespace path or compose with `run = [{ task = "..." }]`.
 - TOML `run` strings do not use deprecated Tera `arg()`, `option()`, or `flag()` macros; declare arguments with `usage` or `#USAGE` specs.
 - TOML `run` strings do not set `MISE_ENV=` inline.
+- TOML `run` strings do not invoke script files (`.sh`, `.bash`, `.zsh`, `.nu`, `.py`, `.rb`) through a shell, interpreter, or direct path; set `file = "<path>"` on the task instead.
 
 Run `policy/mise-scripts.sh` from the repository root to pass tracked executable scripts as YAML `--data`.
 
