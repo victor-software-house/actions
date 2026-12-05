@@ -3,7 +3,7 @@
 # mise TOML files (`mise.toml`, `mise.*.toml`, `.config/mise/conf.d/*.toml`,
 # and `mise-tasks/**/*.toml`) with `--data` from `policy/mise-scripts.sh`.
 #
-# Ten rules hold for every repository:
+# Eleven rules hold for every repository:
 # 1. No executable script in mise-tasks/ with zero or one command line.
 # 2. No multi-line inline shell script or shebang inside a TOML `run` string.
 # 3. No `&&` chains inside a TOML `run` string.
@@ -17,6 +17,8 @@
 # 9. No inline MISE_ENV= assignments inside TOML run strings.
 # 10. No TOML `run` string invoking a script file through a shell, interpreter,
 #     or direct path; set `file = "<path>"` on the task instead.
+# 11. No executable script in mise-tasks/ whose filename repeats its extension
+#     (such as `nu.nu`); move it to `<ext>/_default.<ext>` for the same task name.
 package mise_task_layout
 
 import future.keywords.or
@@ -232,4 +234,22 @@ deny contains $"{item.path} task {sprintf("%q", [item.name])} invokes script {ta
 	some item in toml_tasks
 	some cmd in task_runs(item.decl)
 	some target in wrapped_script_file_targets(cmd)
+}
+
+stuttering_script_target(path) := $"{dir}{stem}/_default.{ext}" if {
+	normalized := norm_path(path)
+	name := basename(normalized)
+	parts := split(name, ".")
+	count(parts) == 2
+	stem := parts[0]
+	ext := parts[1]
+	stem != ""
+	lower(stem) == lower(ext)
+	dir := trim_suffix(normalized, name)
+}
+
+# Rule 11: no stuttering script filenames (`<ext>.<ext>`) under mise-tasks/.
+deny contains $"{norm_path(path)} repeats its extension in the file name; rename it to {suggested} to keep the same task name" if {
+	some path, _ in data.mise_scripts
+	suggested := stuttering_script_target(path)
 }
