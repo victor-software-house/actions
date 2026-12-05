@@ -1,11 +1,8 @@
 #!/bin/sh
 # Prepares mise cache inputs before victor-software-house/mise-action runs:
-# 1. On Linux, when the runner already ships the exact Swift release pinned in
-#    the highest-precedence active mise config, disables mise's swift tool so
-#    jobs skip downloading and extracting a duplicate ~1.1 GB Swift archive.
-# 2. When no explicit cache_key was supplied and matching lockfiles exist,
-#    writes a lock-and-tools-scoped cache_key template to GITHUB_OUTPUT so
-#    edits to tasks, comments, or inactive envs never bust the tools cache.
+# 1. On Linux, skips mise Swift when the runner already ships the pinned release.
+# 2. When no explicit cache_key is set and active lockfiles exist, writes a
+#    cache_key template keyed on those lockfiles and active [tools] sections.
 set -eu
 
 work_dir="${WORK_DIR:-.}"
