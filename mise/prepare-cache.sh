@@ -159,13 +159,16 @@ if [ "$runner_os" = "Linux" ] && [ "$use_runner_swift" = "true" ] && [ "$install
         else
           disable_tools="swift"
         fi
-        if [ -n "${GITHUB_ENV:-}" ]; then
-          printf 'MISE_DISABLE_TOOLS=%s\n' "$disable_tools" >>"$GITHUB_ENV"
-        fi
         printf 'Reusing runner preinstalled Swift %s (skipping mise swift install and cache)\n' "$pinned_swift"
       fi
     fi
   fi
+fi
+
+# Persist any active MISE_DISABLE_TOOLS (caller-supplied or runner-Swift) to
+# GITHUB_ENV so later steps such as `mise run` do not auto-install disabled tools.
+if [ -n "$disable_tools" ] && [ -n "${GITHUB_ENV:-}" ]; then
+  printf 'MISE_DISABLE_TOOLS=%s\n' "$disable_tools" >>"$GITHUB_ENV"
 fi
 
 add_lock_if_present() {
