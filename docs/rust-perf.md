@@ -31,9 +31,9 @@ jobs:
 
 | Job | Runner | Runs |
 |:--|:--|:--|
-| `Build perf binaries` | `build-runner` | `mise run perf:build` under `MISE_ENV=ci,bench` with `MBX_DISABLE=1`, compiling base and head once at 1 codegen unit and uploading `target/perf/bundle` |
-| `Perf shard i/N` | `build-runner` | Downloads `target/perf/bundle` and runs `mise run perf:run` with `SHARD=i/N` under `MISE_ENV=ci,bench` |
-| `Bench workspace checks` | `build-runner` | `mise run perf:check` under `MISE_ENV=ci` (format, clippy, and unit checks on the excluded bench workspace) |
+| `Build perf binaries` | `build-runner` | Runs `rust-perf/build` under `MISE_ENV=ci,bench` with `MBX_DISABLE=1`, compiling base and head once at 1 codegen unit and uploading `target/perf/bundle` |
+| `Perf shard i/N` | `build-runner` | Downloads `target/perf/bundle` and runs `rust-perf/run` with `shard: i/N` under `MISE_ENV=ci,bench` |
+| `Bench workspace checks` | `build-runner` | Runs `rust-perf/check` under `MISE_ENV=ci` (format, clippy, and unit checks on the excluded bench workspace) |
 | `Perf` | `light-runner` | Aggregates `build`, `run`, and `check` through `verify-jobs` |
 
 ## Inputs
@@ -42,6 +42,7 @@ jobs:
 |:--|:--|:--|
 | `mise-version` | required | The mise release to install |
 | `working-directory` | `.` | The directory that contains the crate's `mise.toml` |
+| `manifest-path` | `bench/Cargo.toml` | Path to the benchmark workspace manifest relative to `working-directory` |
 | `shards` | `1` | Number of parallel Valgrind shards (`1` to `16`) |
 | `tolerance-pct` | `"0.5"` | Maximum allowed instruction regression percentage (`PERF_TOLERANCE_PCT`) |
 | `cache-sim` | `true` | Enables Callgrind cache simulation (`PERF_CACHE_SIM`) for cycles and L1/LL/RAM metrics |
