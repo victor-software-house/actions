@@ -1,7 +1,7 @@
 #!/usr/bin/env nu
 # Run a Valgrind Gungraun shard against base binaries and gate instruction regressions.
 
-use lib.nu *
+use perf.nu *
 
 def restore-exec-bits [dir: string] {
     if ($dir | path exists) {
@@ -34,7 +34,7 @@ def main [] {
     let cache_sim = (($env.PERF_CACHE_SIM? | default "true") != "false")
 
     if not ($manifest_path | path exists) {
-        print -e $"perf bundle missing: ($manifest_path) — run rust-perf/build first"
+        print -e $"perf bundle missing: ($manifest_path); run rust-perf/build first"
         exit 1
     }
 

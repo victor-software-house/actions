@@ -1,7 +1,7 @@
 #!/usr/bin/env nu
 # Build base and head Gungraun benchmark binaries at 1 CGU into target/perf/bundle.
 
-use lib.nu *
+use perf.nu *
 
 def build-side [src_manifest: string, target_dir: string]: nothing -> table<name: string, exe: string> {
     let output = (

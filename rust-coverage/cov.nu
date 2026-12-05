@@ -97,7 +97,7 @@ export def glob-to-ere [pattern: string]: nothing -> list<string> {
         mut out = ""
         while $i < $len {
             if ($i + 2 < $len) and ($ch | get $i) == "*" and ($ch | get ($i + 1)) == "*" and ($ch | get ($i + 2)) == "/" {
-                $out = $"($out)(.*/)?"
+                $out = ($out + "(.*/)?")
                 $i += 3
             } else if ($i + 1 < $len) and ($ch | get $i) == "*" and ($ch | get ($i + 1)) == "*" {
                 $out = $"($out).*"

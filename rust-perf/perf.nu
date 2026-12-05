@@ -52,13 +52,13 @@ export def artifact-name [work_dir: string]: nothing -> string {
 export def parse-shard [spec: string]: nothing -> record<index: int, total: int> {
     let parsed = ($spec | parse -r '^(?<idx>[0-9]+)/(?<total>[0-9]+)$')
     if ($parsed | is-empty) {
-        error make { msg: $"invalid SHARD=($spec) — expected i/N with 1 <= i <= N" }
+        error make { msg: $"invalid SHARD=($spec); expected i/N with 1 <= i <= N" }
     }
     let row = ($parsed | first)
     let idx = ($row.idx | into int)
     let total = ($row.total | into int)
     if $idx < 1 or $idx > $total {
-        error make { msg: $"invalid SHARD=($spec) — expected i/N with 1 <= i <= N" }
+        error make { msg: $"invalid SHARD=($spec); expected i/N with 1 <= i <= N" }
     }
     { index: $idx, total: $total }
 }

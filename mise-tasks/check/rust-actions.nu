@@ -1,8 +1,8 @@
 #!/usr/bin/env nu
 #MISE description="Unit tests for rust-coverage and rust-perf Nushell action libraries"
 
-use ../../rust-coverage/lib.nu as cov
-use ../../rust-perf/lib.nu as perf
+use ../../rust-coverage/cov.nu
+use ../../rust-perf/perf.nu
 
 def assert-eq [label: string, actual: any, expected: any] {
     if $actual != $expected {
