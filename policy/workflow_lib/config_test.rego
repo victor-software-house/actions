@@ -137,3 +137,27 @@ test_step_exception_without_job_covers_nothing if {
 	count(r.deny) == 2
 	count(r.warn) == 0
 }
+
+# A composite action exception must match its repo-relative path, not bare action.yml.
+test_composite_action_exception_requires_relative_path if {
+	action := yaml.unmarshal(`
+name: Build
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: codesign -s - app
+`)
+	bare_exc := {"exceptions": [{"rule": "macos_signing", "file": "action.yml", "reason": "root only"}]}
+	exact_exc := {"exceptions": [{"rule": "macos_signing", "file": "actions/sub/action.yml", "reason": "nested only"}]}
+	d_bare := data.workflow_macos_signing.deny_macos_signing with input as action
+		with data.workflow_roots as ["/repo"]
+		with data.conftest.file as {"name": "action.yml", "dir": "/repo/actions/sub"}
+		with data.workflow_policy as bare_exc
+	count(d_bare) == 1
+	d_exact := data.workflow_macos_signing.deny_macos_signing with input as action
+		with data.workflow_roots as ["/repo"]
+		with data.conftest.file as {"name": "action.yml", "dir": "/repo/actions/sub"}
+		with data.workflow_policy as exact_exc
+	count(d_exact) == 0
+}

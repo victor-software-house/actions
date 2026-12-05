@@ -87,3 +87,4 @@ workflow_policy_defaults:
     # Managed signing action prefixes required for jobs that sign or notarize.
     signing_action: "victor-software-house/actions/macos-signing@"
     cleanup_action: "victor-software-house/actions/macos-signing/delete@"
+  mise_pins: {}

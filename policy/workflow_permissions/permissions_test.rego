@@ -25,3 +25,15 @@ test_top_level_shorthand_fails if {
 test_job_shorthand_fails if {
 	denied(f.edited("    permissions:\n      contents: write", "    permissions: write-all")) == {"job build must map each permission scope, not write-all"}
 }
+
+test_composite_action_is_out_of_scope if {
+	action := yaml.unmarshal(`
+name: Setup
+runs:
+  using: composite
+  steps:
+    - run: echo ok
+      shell: bash
+`)
+	count(denied(action)) == 0
+}

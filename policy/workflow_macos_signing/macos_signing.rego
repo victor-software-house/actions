@@ -121,6 +121,26 @@ finding contains {"msg": msg} if {
 	msg := "workflow sets CODE_SIGN_IDENTITY=- in env; use Developer ID signing"
 }
 
+finding contains {"msg": msg, "step": step} if {
+	some i, step in lib.composite_steps
+	adhoc_codesign(script(step))
+	msg := sprintf("composite step %d uses ad-hoc codesign identity '-'; use Developer ID signing", [i + 1])
+}
+
+finding contains {"msg": msg, "step": step} if {
+	some i, step in lib.composite_steps
+	adhoc_inline_env(script(step))
+	msg := sprintf("composite step %d sets CODE_SIGN_IDENTITY=-; use Developer ID signing", [i + 1])
+}
+
+finding contains {"msg": msg, "step": step} if {
+	some i, step in lib.composite_steps
+	value := object.get(step, ["env", "CODE_SIGN_IDENTITY"], null)
+	value != null
+	adhoc_env_value(value)
+	msg := sprintf("composite step %d sets CODE_SIGN_IDENTITY=- in env; use Developer ID signing", [i + 1])
+}
+
 # --- Rule 2: Intel macOS runners and target triples ---
 
 matrix_without_exclude(job) := object.remove(object.get(job, ["strategy", "matrix"], {}), ["exclude"])
@@ -194,6 +214,28 @@ finding contains {"msg": msg, "job": name, "step": step} if {
 	is_string(value)
 	regex.match(intel_target_pattern, value)
 	msg := sprintf("job %s, step %d env references Intel target x86_64-apple-darwin; macOS builds must target arm64", [name, i + 1])
+}
+
+finding contains {"msg": msg, "step": step} if {
+	some i, step in lib.composite_steps
+	regex.match(intel_target_pattern, script(step))
+	msg := sprintf("composite step %d references Intel target x86_64-apple-darwin; macOS builds must target arm64", [i + 1])
+}
+
+finding contains {"msg": msg, "step": step} if {
+	some i, step in lib.composite_steps
+	some _, value in walk(object.get(step, "with", {}))
+	is_string(value)
+	regex.match(intel_target_pattern, value)
+	msg := sprintf("composite step %d with input references Intel target x86_64-apple-darwin; macOS builds must target arm64", [i + 1])
+}
+
+finding contains {"msg": msg, "step": step} if {
+	some i, step in lib.composite_steps
+	some _, value in object.get(step, "env", {})
+	is_string(value)
+	regex.match(intel_target_pattern, value)
+	msg := sprintf("composite step %d env references Intel target x86_64-apple-darwin; macOS builds must target arm64", [i + 1])
 }
 
 # --- Rule 3: Managed signing action, environment, and always() cleanup ---

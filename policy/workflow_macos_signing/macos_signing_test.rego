@@ -308,3 +308,32 @@ jobs:
 	count(d) == 0
 	w == {"excepted (legacy probe): job build uses Intel macOS runner macos-15-large; macOS builds must target arm64"}
 }
+
+test_composite_action_adhoc_signing_and_intel_target_fail if {
+	action := yaml.unmarshal(`
+name: Build
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: codesign -s - app
+    - shell: bash
+      run: rustup target add x86_64-apple-darwin
+`)
+	denied(action) == {
+		"composite step 1 uses ad-hoc codesign identity '-'; use Developer ID signing",
+		"composite step 2 references Intel target x86_64-apple-darwin; macOS builds must target arm64",
+	}
+}
+
+test_clean_composite_action_passes if {
+	action := yaml.unmarshal(`
+name: Build
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: rustup target add aarch64-apple-darwin
+`)
+	count(denied(action)) == 0
+}
