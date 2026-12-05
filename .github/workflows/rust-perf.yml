@@ -147,15 +147,15 @@ jobs:
             artifact="perf-binaries-${safe_dir:-root}"
           fi
           shards_json=$(jq -nc --argjson n "$SHARDS" '[range(1; ($n + 1))]')
-          {
-            echo "shards=$shards_json"
-            echo "artifact-name=$artifact"
-          } >> "$GITHUB_OUTPUT"
           if [ -n "$BASE_SHA" ]; then
             mise run perf:build "$BASE_SHA"
           else
             mise run perf:build
           fi
+          {
+            echo "shards=$shards_json"
+            echo "artifact-name=$artifact"
+          } >> "$GITHUB_OUTPUT"
       - name: Upload compiled perf binaries
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -169,7 +169,7 @@ jobs:
   run:
     name: Perf shard ${{ matrix.shard }}/${{ inputs.shards }}
     needs: build
-    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.build.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
