@@ -5,6 +5,6 @@
     "renovate": "44.257.9"
   },
   "overrides": {
-    "@yarnpkg/libzip": "3.2.1"
+    "@yarnpkg/libzip": "3.2.2"
   }
 }
