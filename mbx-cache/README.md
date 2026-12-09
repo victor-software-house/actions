@@ -29,6 +29,11 @@ The composite action forwards its inputs to `victor-software-house/mr-boxington-
    Otherwise mbx narrows `merge_group` runs to read-only while `GITHUB_REF_PROTECTED` is false.
 4. It configures `backend: remote` and runs `mbx doctor`.
 
+mbx comes from the releases of `victor-software-house/mr-boxington`.
+Its S3 backend stores each blob as a zstd frame, about a quarter of the raw size, and decompresses it while downloading.
+Before each write it sends a `HEAD`, and skips objects the bucket already holds.
+These objects use key layout `v2`, which upstream mbx releases do not read.
+
 A job with no OIDC token, an empty `endpoint`, or no answer from the mirror gets a warning, and mbx builds with its local store only.
 A fork's pull request gets neither secret nor OIDC token, so it builds locally.
 
@@ -45,4 +50,4 @@ Every later step of the job can read them; they reach only the repository's own 
 | `key` | empty | The key in the user name of the job's mirror login |
 | `ttl-minutes` | required | How long the credentials last, from 10 to 360 |
 | `generation` | `v1` | The cache generation; a new one starts an empty namespace |
-| `version` | `1.31.0` | The mbx release mr-boxington-action installs |
+| `version` | `1.32.1-vsh.1` | The `victor-software-house/mr-boxington` release mr-boxington-action installs; an upstream mbx version names no release there |

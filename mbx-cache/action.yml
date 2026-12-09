@@ -26,13 +26,17 @@ inputs:
     description: The cache generation; change it to start an empty namespace
     default: v1
   version:
-    description: The mbx release mr-boxington-action installs
-    default: "1.31.0"
+    description: >-
+      The release of victor-software-house/mr-boxington that
+      mr-boxington-action installs, which stores blobs zstd-compressed and
+      skips writes of objects the bucket already holds; an upstream mbx
+      version names no release there
+    default: "1.32.1-vsh.1"
 
 runs:
   using: composite
   steps:
-    - uses: victor-software-house/mr-boxington-action@ebb7a11fae86327403e3d9004b14fb1fdee2d146 # v1.8.1-vsh.1
+    - uses: victor-software-house/mr-boxington-action@99f81f12188bc720787496259656eb1c471a3144 # v1.8.1-vsh.2
       with:
         backend: remote
         remote-credentials-broker: "true"
@@ -40,6 +44,7 @@ runs:
         remote-credentials-key: ${{ inputs.key }}
         remote-credentials-ttl-minutes: ${{ inputs.ttl-minutes }}
         remote-credentials-generation: ${{ inputs.generation }}
+        mbx-repository: victor-software-house/mr-boxington
         version: ${{ inputs.version }}
         summary: off
         savings: off
