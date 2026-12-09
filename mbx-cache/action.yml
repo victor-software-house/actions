@@ -29,7 +29,8 @@ inputs:
     description: >-
       The release of victor-software-house/mr-boxington that
       mr-boxington-action installs, which stores blobs zstd-compressed and
-      skips writes of objects the bucket already holds
+      skips writes of objects the bucket already holds; an upstream mbx
+      version names no release there
     default: "1.32.1-vsh.1"
 
 runs:

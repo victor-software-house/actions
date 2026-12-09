@@ -50,4 +50,4 @@ Every later step of the job can read them; they reach only the repository's own 
 | `key` | empty | The key in the user name of the job's mirror login |
 | `ttl-minutes` | required | How long the credentials last, from 10 to 360 |
 | `generation` | `v1` | The cache generation; a new one starts an empty namespace |
-| `version` | `1.32.1-vsh.1` | The `victor-software-house/mr-boxington` release mr-boxington-action installs |
+| `version` | `1.32.1-vsh.1` | The `victor-software-house/mr-boxington` release mr-boxington-action installs; an upstream mbx version names no release there |
