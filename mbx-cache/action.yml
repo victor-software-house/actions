@@ -31,7 +31,7 @@ inputs:
       mr-boxington-action installs, which stores blobs zstd-compressed and
       skips writes of objects the bucket already holds; an upstream mbx
       version names no release there
-    default: "1.32.1-vsh.1"
+    default: "2.0.2-vsh.1"
 
 runs:
   using: composite

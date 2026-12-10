@@ -120,6 +120,11 @@ env:
   MBX_GC_AUTO: "0"
   MBX_SUMMARY: "off"
   MBX_SAVINGS: "off"
+  # mbx 2.0 turns shared incremental state on in CI: each workspace crate's
+  # cached result then carries its incremental session, tens of MiB per crate,
+  # uploaded to the R2 cache on every write. It stays off until its hit rate
+  # is weighed against that storage and those writes.
+  MBX_SHARED_INCREMENTAL: "false"
 
 jobs:
   # Classifies pull requests and merge groups as docs, version, or code through
