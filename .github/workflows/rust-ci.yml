@@ -443,7 +443,7 @@ jobs:
         if: needs.changes.outputs.scope != 'docs' && (!inputs.cache-volume || matrix.task.runner)
         continue-on-error: true
         timeout-minutes: 3
-        uses: victor-software-house/actions/mbx-cache@f5b1a6897a32e14722823e69e533b020b2363325 # main, 2026-12-14
+        uses: victor-software-house/actions/mbx-cache@699e9a3d52e83c4d71252720cff3565bc53bef7a # main, 2026-12-14
         with:
           endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
           key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
@@ -733,7 +733,7 @@ jobs:
         if: ${{ !inputs.cache-volume }}
         continue-on-error: true
         timeout-minutes: 3
-        uses: victor-software-house/actions/mbx-cache@f5b1a6897a32e14722823e69e533b020b2363325 # main, 2026-12-14
+        uses: victor-software-house/actions/mbx-cache@699e9a3d52e83c4d71252720cff3565bc53bef7a # main, 2026-12-14
         with:
           endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
           key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
