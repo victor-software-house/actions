@@ -106,6 +106,21 @@ def main []: nothing -> nothing {
     assert-contains "cov summary diff row" $md "PR changed lines"
     assert-contains "cov summary uncovered details" $md "crates/core/src/lib.rs:11"
 
+    # rust-coverage: a workspace with no executable code
+    let show_empty = (["Instrumentation level: Front-end" "Total functions: 0" "Maximum function count: 0" "Maximum internal block count: 0"] | str join "\n")
+    let show_two = (["Instrumentation level: Front-end" "Total functions: 2" "Maximum function count: 1"] | str join "\n")
+    assert-eq "cov profile functions zero" (cov parse-profile-functions $show_empty) 0
+    assert-eq "cov profile functions two" (cov parse-profile-functions $show_two) 2
+    assert-eq "cov profile functions missing" (cov parse-profile-functions "error: no such file") null
+    assert-eq "cov rustc host" (cov parse-rustc-host (["rustc 1.100.0 (abc 2026-11-01)" "binary: rustc" "host: x86_64-unknown-linux-gnu" "release: 1.100.0"] | str join "\n")) "x86_64-unknown-linux-gnu"
+    assert-eq "cov rustc host missing" (cov parse-rustc-host "rustc 1.100.0") null
+    let no_data = "error: failed to load coverage: 'target/debug/deps/demo-1a2b': no coverage data found"
+    assert-eq "cov nothing to cover: no mapping and an empty profile" (cov nothing-to-cover $no_data 0) true
+    assert-eq "cov fails: no mapping but the profile records functions" (cov nothing-to-cover $no_data 2) false
+    assert-eq "cov fails: no mapping and no readable profile" (cov nothing-to-cover $no_data null) false
+    assert-eq "cov fails: another llvm-cov error with an empty profile" (cov nothing-to-cover "error: no input files specified" 0) false
+    assert-contains "cov nothing-to-cover summary" (cov render-nothing-to-cover) "Nothing to cover: the workspace has no executable code."
+
     # rust-perf: shards + artifact-name + parse-shard
     assert-eq "perf validate-shards ok" (perf validate-shards "4") 4
     assert-fails "perf validate-shards rejects 0" { perf validate-shards "0" }

@@ -41,6 +41,9 @@ It writes a Markdown table to `GITHUB_STEP_SUMMARY` and enforces line, region, a
 ## Notes
 
 - Files starting with `// @generated` within the first 12 comment lines are excluded automatically alongside `generated-paths`.
+- A workspace with no executable code, such as a new crate with only a doc comment, passes with the notice "nothing to cover".
+  llvm-cov then finds no coverage mapping, and the profile the tests wrote records no function, which `llvm-profdata show` reads.
+  Every other llvm-cov failure fails the step, including a profile that records functions the test objects do not map.
 - Callers provide `cargo-llvm-cov` (and `cargo-nextest` if preferred) via the job's locked mise environment (`MISE_ENV=ci,coverage`).
 - When `nu` is pinned in `mise.coverage.toml`, the action uses it directly.
   Otherwise it falls back to `mise exec nushell@<nushell-version>`.
