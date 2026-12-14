@@ -38,9 +38,12 @@ Every later step of the job can read them; they reach only the repository's own 
 ## Drop
 
 With `drop: true`, the action clears every variable an earlier call exported, and asks the mirror nothing.
-A build that runs code it did not review, such as a dependency's build plugin, should run after a drop.
-Read-write credentials in its environment would let that code overwrite another commit's archive.
-Call the action again after the build to save.
+Run a build after a drop, and call the action again after the build to save.
+The build's environment then has no credentials, so a dependency's build plugin does not get them by reading it.
+
+A drop is not isolation.
+The job's OIDC request variables stay, so a later step can still ask the mirror itself, and it can rewrite the files of the actions that run after it.
+Code that must never reach the bucket runs in a job without `id-token: write`.
 
 ## Inputs
 

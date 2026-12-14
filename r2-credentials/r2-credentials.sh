@@ -10,7 +10,8 @@
 # credentials, and the step still passes: a cache only speeds a job up.
 #
 # With DROP=true it clears every variable it exports instead, so the steps
-# after it cannot reach the bucket.
+# after it do not find the credentials in their environment. The job's OIDC
+# request variables stay.
 #
 # curl reads each credential from a config on stdin, so none appears in a
 # process's arguments. Each request ends within 30 seconds.
@@ -28,7 +29,7 @@ drop() {
   for name in "${exported[@]}"; do
     echo "$name="
   done >>"$GITHUB_ENV"
-  echo "The later steps of the job have no build cache credentials"
+  echo "The later steps of the job have no build cache credentials in their environment"
 }
 
 # The address with a scheme and no trailing slash, or nothing.

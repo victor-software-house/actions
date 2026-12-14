@@ -47,8 +47,8 @@ steps:
       scope: swift-Linux-X64-6.4.3
 ```
 
-The build runs between a drop and a second call for credentials.
-A dependency's build plugin then never has the credentials, which could overwrite the archive of any commit.
+The build runs between a drop and a second call for credentials, so its environment has none.
+The [r2-credentials](../r2-credentials/README.md#drop) action describes what a drop does not prevent.
 
 ## Keys
 
