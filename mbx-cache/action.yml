@@ -37,7 +37,7 @@ runs:
   using: composite
   steps:
     - id: credentials
-      uses: victor-software-house/actions/r2-credentials@fa86e4bfbf575bbc0fe115f49729f90755e91a44 # main, 2026-12-14
+      uses: victor-software-house/actions/r2-credentials@c7808571916f907d54d4d7b8998f73d22e4799a1 # main, 2026-12-14
       with:
         endpoint: ${{ inputs.endpoint }}
         key: ${{ inputs.key }}
