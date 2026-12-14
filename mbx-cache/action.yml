@@ -1,8 +1,8 @@
 name: mbx-cache
 description: >-
-  Set up mbx with the organization's remote cache: exchange the job's OIDC
-  token at the release mirror for R2 credentials scoped to this repository,
-  then run mr-boxington-action against that bucket
+  Set up mbx with the organization's remote cache: get R2 credentials scoped
+  to this repository with the r2-credentials action, then run
+  mr-boxington-action against that bucket
 author: victor-software-house
 
 inputs:
@@ -36,14 +36,18 @@ inputs:
 runs:
   using: composite
   steps:
+    - id: credentials
+      uses: victor-software-house/actions/r2-credentials@c7808571916f907d54d4d7b8998f73d22e4799a1 # main, 2026-12-14
+      with:
+        endpoint: ${{ inputs.endpoint }}
+        key: ${{ inputs.key }}
+        ttl-minutes: ${{ inputs.ttl-minutes }}
+        generation: ${{ inputs.generation }}
+    # mbx reads the remote cache from the variables the credentials step
+    # exported. A job that got none builds with mbx's local store only.
     - uses: victor-software-house/mr-boxington-action@99f81f12188bc720787496259656eb1c471a3144 # v1.8.1-vsh.2
       with:
-        backend: remote
-        remote-credentials-broker: "true"
-        remote-credentials-endpoint: ${{ inputs.endpoint }}
-        remote-credentials-key: ${{ inputs.key }}
-        remote-credentials-ttl-minutes: ${{ inputs.ttl-minutes }}
-        remote-credentials-generation: ${{ inputs.generation }}
+        backend: ${{ steps.credentials.outputs.mode != '' && 'remote' || 'local' }}
         mbx-repository: victor-software-house/mr-boxington
         version: ${{ inputs.version }}
         summary: off

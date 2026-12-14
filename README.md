@@ -9,7 +9,9 @@ Each piece lives here once, and every repository that uses it pins one commit.
 |:--|:--|:--|
 | `mise/` | An action that installs the locked mise tools through the release mirror, with the job's OIDC token | [mise](mise/README.md) |
 | `verify-jobs/` | An action that passes or fails a reusable workflow's one required check from the results of the jobs behind it | [verify-jobs](verify-jobs/README.md) |
-| `mbx-cache/` | An action that sets mbx up with the organization's remote cache, with credentials the release mirror signs for the job | [mbx-cache](mbx-cache/README.md) |
+| `r2-credentials/` | An action that exchanges the job's OIDC token at the release mirror for credentials to the organization's R2 build cache | [r2-credentials](r2-credentials/README.md) |
+| `mbx-cache/` | An action that sets mbx up with the organization's remote cache, with the credentials of `r2-credentials` | [mbx-cache](mbx-cache/README.md) |
+| `build-cache/` | Actions that restore and save one directory in the organization's R2 build cache, keyed by commit | [build-cache](build-cache/README.md) |
 | `build-scope/` | An action that classifies a pull request or merge group as `docs`, `version`, or `code` | [build-scope](build-scope/README.md) |
 | `prune-caches/` | An action that deletes every cache entry of each key prefix on the run's ref, except the newest | [prune-caches](prune-caches/README.md) |
 | `post-oidc-token/` | An action that posts the job's OIDC token to a URL, with the URL as its audience, in up to five attempts | [post-oidc-token](post-oidc-token/README.md) |

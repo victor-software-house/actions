@@ -1,0 +1,53 @@
+name: r2-credentials
+description: >-
+  Exchange the job's OIDC token at the release mirror for short-lived R2
+  credentials scoped to this repository's prefix of the organization's build
+  cache bucket, and export them to the later steps of the job
+author: victor-software-house
+
+inputs:
+  endpoint:
+    description: >-
+      The release mirror's address, from an organization secret; empty exports
+      no credentials
+    default: ""
+  key:
+    description: >-
+      The key in the user name of a CI job's mirror login, from an
+      organization secret; it passes the mirror's edge rule and opens nothing
+      alone
+    default: ""
+  ttl-minutes:
+    description: >-
+      How long the credentials last, from 10 to 360; make it outlast the steps
+      that use them, since they cannot be renewed; needed unless drop is true
+    default: ""
+  generation:
+    description: The cache generation; change it to start an empty namespace
+    default: v1
+  drop:
+    description: >-
+      true clears the credentials an earlier call exported, so the later steps
+      of the job, such as a build, cannot reach the bucket
+    default: "false"
+
+outputs:
+  mode:
+    description: >-
+      The mode the mirror granted, read-write or read-only; empty when the job
+      got no credentials
+    value: ${{ steps.exchange.outputs.mode }}
+
+runs:
+  using: composite
+  steps:
+    - name: Get the build cache credentials
+      id: exchange
+      shell: bash
+      env:
+        ENDPOINT: ${{ inputs.endpoint }}
+        KEY: ${{ inputs.key }}
+        TTL_MINUTES: ${{ inputs.ttl-minutes }}
+        GENERATION: ${{ inputs.generation }}
+        DROP: ${{ inputs.drop }}
+      run: '"$GITHUB_ACTION_PATH/r2-credentials.sh"'

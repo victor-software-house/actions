@@ -18,23 +18,20 @@ steps:
 
 ## Steps
 
-The composite action forwards its inputs to `victor-software-house/mr-boxington-action` with `remote-credentials-broker: "true"`, `summary: off`, and `savings: off`:
-
-1. The action requests the job's OIDC token for `<endpoint>/mbx/credentials` and posts it there.
-   With `key`, it sends the token as the password of the user name `ci.<key>`, which the mirror's edge rule admits.
-2. The mirror answers credentials for the repository's own prefix in the bucket.
+1. The [r2-credentials](../r2-credentials/README.md) action exchanges the job's OIDC token at `<endpoint>/mbx/credentials` for credentials to the repository's own prefix in the bucket.
    They are read-write only on a default-branch `push` or `merge_group` run, and read-only on every other event.
-3. The action masks every value of the answer, then exports `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` and the `MBX_REMOTE_*` settings for later steps.
-   When the granted mode is `read-write`, it also exports `MBX_REMOTE_TRUST_WRITES=true`.
+2. It exports `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` and the `MBX_REMOTE_*` settings for later steps.
+   With `read-write` it also exports `MBX_REMOTE_TRUST_WRITES=true`.
    Otherwise mbx narrows `merge_group` runs to read-only while `GITHUB_REF_PROTECTED` is false.
-4. It configures `backend: remote` and runs `mbx doctor`.
+3. `victor-software-house/mr-boxington-action` runs with `summary: off` and `savings: off`.
+   With credentials it configures `backend: remote` from those variables and runs `mbx doctor`; without them it configures `backend: local`.
 
 mbx comes from the releases of `victor-software-house/mr-boxington`.
 Its S3 backend stores each blob as a zstd frame, about a quarter of the raw size, and decompresses it while downloading.
 Before each write it sends a `HEAD`, and skips objects the bucket already holds.
 These objects use key layout `v2`, which upstream mbx releases do not read.
 
-A job with no OIDC token, an empty `endpoint`, or no answer from the mirror gets a warning, and mbx builds with its local store only.
+A job with no OIDC token, an empty `endpoint`, or no complete answer from the mirror gets a warning, and mbx builds with its local store only.
 A fork's pull request gets neither secret nor OIDC token, so it builds locally.
 
 The credentials cannot be renewed, so `ttl-minutes` must outlast the job.
