@@ -205,16 +205,16 @@ jobs:
     # documentation-only change, which runs no test. The checks profile contains
     # the tools of verify's deny, deps and check:toolchain, which this job and
     # Static checks run. A repository without mise.checks.toml loads nothing
-    # more. The key of the toolchain cache names MISE_CACHE_ENV instead of
-    # MISE_ENV. It leaves out the checks profile, whose few small tools do not
-    # warrant a second copy of the Rust toolchain. A test profile stays in the
-    # key, and MISE_LOCK_HASH covers every mise.<profile>.lock.
+    # more. The key of the toolchain cache names MISE_CACHE_PROFILES instead
+    # of MISE_ENV. It leaves out the checks profile, whose few small tools do
+    # not warrant a second copy of the Rust toolchain. A test profile stays in
+    # the key, and MISE_LOCK_HASH covers every mise.<profile>.lock.
     env:
       MISE_ENV: >-
         ${{ needs.changes.outputs.scope == 'docs' && 'ci'
         || inputs.test-profiles != '' && format('ci,checks,{0}', inputs.test-profiles)
         || 'ci,checks' }}
-      MISE_CACHE_ENV: >-
+      MISE_CACHE_PROFILES: >-
         ${{ needs.changes.outputs.scope != 'docs' && inputs.test-profiles != ''
         && format('ci,{0}', inputs.test-profiles) || 'ci' }}
       PRIMARY_SHARD: >-
@@ -310,8 +310,10 @@ jobs:
       # under the data directory on every job without a cache volume keeps all
       # jobs on one shared "-rustup" cache key instead of duplicating toolchains
       # across build, static, publish, and registry runs. A job whose profiles
-      # add only small tools sets MISE_CACHE_ENV to the profiles that belong in
-      # the key; a later job installs the tools the restored entry lacks.
+      # add only small tools sets MISE_CACHE_PROFILES to the profiles that
+      # belong in the key; a later job installs the tools the restored entry
+      # lacks. A cache key cannot contain commas, so the key reads them from
+      # MISE_CACHE_ENV, joined with hyphens as mise-action joins MISE_ENV.
       - &keep-toolchains
         name: Keep the toolchains in the mise cache
         if: >-
@@ -323,6 +325,9 @@ jobs:
           {
             echo "MISE_RUSTUP_HOME=$data_dir/rustup"
             echo "MISE_CARGO_HOME=$data_dir/cargo"
+            if [ -n "${MISE_CACHE_PROFILES:-}" ]; then
+              echo "MISE_CACHE_ENV=${MISE_CACHE_PROFILES//,/-}"
+            fi
           } >> "$GITHUB_ENV"
       - &install-toolchain
         name: Install locked toolchain
@@ -595,7 +600,7 @@ jobs:
     env:
       TOOLCHAIN_CACHE: "true"
       MISE_ENV: ci,checks
-      MISE_CACHE_ENV: ci
+      MISE_CACHE_PROFILES: ci
     permissions:
       contents: read
       # check:versions reads the pull request when verifying version changes.
@@ -687,7 +692,7 @@ jobs:
     # The cache key leaves it out, so this job shares the toolchain cache.
     env:
       MISE_ENV: ci,semver
-      MISE_CACHE_ENV: ci
+      MISE_CACHE_PROFILES: ci
     permissions:
       contents: read
       # The mise action's release mirror session token.
