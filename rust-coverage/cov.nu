@@ -267,9 +267,15 @@ export def nothing-to-cover [report_error: string, profile_functions: any]: noth
     $profile_functions == 0 and ($report_error | str contains "no coverage data found")
 }
 
+# What the step reports for a workspace with no executable code, with the
+# function count it read from the merged profile.
+export def nothing-to-cover-message [functions: int]: nothing -> string {
+    $"nothing to cover: the workspace has no executable code, and the merged profile records ($functions) functions"
+}
+
 # The step summary of a workspace with no executable code.
-export def render-nothing-to-cover []: nothing -> string {
-    ["### Rust Coverage Summary" "" "Nothing to cover: the workspace has no executable code."] | str join "\n"
+export def render-nothing-to-cover [functions: int]: nothing -> string {
+    ["### Rust Coverage Summary" "" $"(nothing-to-cover-message $functions | str capitalize)."] | str join "\n"
 }
 
 export def format-floor [floor: float]: nothing -> string {

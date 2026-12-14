@@ -119,7 +119,8 @@ def main []: nothing -> nothing {
     assert-eq "cov fails: no mapping but the profile records functions" (cov nothing-to-cover $no_data 2) false
     assert-eq "cov fails: no mapping and no readable profile" (cov nothing-to-cover $no_data null) false
     assert-eq "cov fails: another llvm-cov error with an empty profile" (cov nothing-to-cover "error: no input files specified" 0) false
-    assert-contains "cov nothing-to-cover summary" (cov render-nothing-to-cover) "Nothing to cover: the workspace has no executable code."
+    assert-eq "cov nothing-to-cover message" (cov nothing-to-cover-message 0) "nothing to cover: the workspace has no executable code, and the merged profile records 0 functions"
+    assert-contains "cov nothing-to-cover summary" (cov render-nothing-to-cover 0) "Nothing to cover: the workspace has no executable code, and the merged profile records 0 functions."
 
     # rust-perf: shards + artifact-name + parse-shard
     assert-eq "perf validate-shards ok" (perf validate-shards "4") 4

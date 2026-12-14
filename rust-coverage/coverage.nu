@@ -86,9 +86,10 @@ def main [] {
     print --no-newline $lcov_report.stdout
     print -e --no-newline $lcov_report.stderr
     if $lcov_report.exit_code != 0 {
-        if (nothing-to-cover $lcov_report.stderr (profile-functions $toolchain)) {
-            print "::notice title=Rust coverage::nothing to cover: the workspace has no executable code"
-            let summary = (render-nothing-to-cover)
+        let functions = (profile-functions $toolchain)
+        if (nothing-to-cover $lcov_report.stderr $functions) {
+            print $"::notice title=Rust coverage::(nothing-to-cover-message $functions)"
+            let summary = (render-nothing-to-cover $functions)
             print $summary
             if not ($env.GITHUB_STEP_SUMMARY? | default "" | is-empty) {
                 $"($summary)\n" | save --append $env.GITHUB_STEP_SUMMARY
