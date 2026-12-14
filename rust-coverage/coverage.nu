@@ -94,6 +94,7 @@ def main [] {
             if not ($env.GITHUB_STEP_SUMMARY? | default "" | is-empty) {
                 $"($summary)\n" | save --append $env.GITHUB_STEP_SUMMARY
             }
+            "" | save --force $lcov_file
             return
         }
         exit 1
