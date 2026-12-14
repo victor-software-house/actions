@@ -242,6 +242,42 @@ export def parse-diff-coverage [
     { covered: $covered, total: $total, percent: $percent, uncovered: $uncovered }
 }
 
+# The function count `llvm-profdata show` prints for a profile, or null when
+# the text names none.
+export def parse-profile-functions [show: string]: nothing -> any {
+    let found = ($show | parse --regex '(?m)^Total functions: (?<count>[0-9]+)$')
+    if ($found | is-empty) {
+        null
+    } else {
+        $found | first | get count | into int
+    }
+}
+
+# The host triple `rustc -vV` prints, or null when the text names none.
+export def parse-rustc-host [version: string]: nothing -> any {
+    let found = ($version | parse --regex '(?m)^host: (?<host>\S+)$')
+    if ($found | is-empty) { null } else { $found | first | get host }
+}
+
+# Whether a failed llvm-cov report means the workspace has no executable code:
+# llvm-cov found no coverage mapping in the test objects, and the profile the
+# tests wrote records no function. Every other failure is a real one, such as
+# a profile that records functions the objects do not map, or no profile.
+export def nothing-to-cover [report_error: string, profile_functions: any]: nothing -> bool {
+    $profile_functions == 0 and ($report_error | str contains "no coverage data found")
+}
+
+# What the step reports for a workspace with no executable code, with the
+# function count it read from the merged profile.
+export def nothing-to-cover-message [functions: int]: nothing -> string {
+    $"nothing to cover: the workspace has no executable code, and the merged profile records ($functions) functions"
+}
+
+# The step summary of a workspace with no executable code.
+export def render-nothing-to-cover [functions: int]: nothing -> string {
+    ["### Rust Coverage Summary" "" $"(nothing-to-cover-message $functions | str capitalize)."] | str join "\n"
+}
+
 export def format-floor [floor: float]: nothing -> string {
     if $floor > 0 {
         let rounded = ($floor | math round | into int)

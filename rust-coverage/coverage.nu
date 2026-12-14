@@ -79,7 +79,26 @@ def main [] {
         [--ignore-filename-regex $ignore_regex]
     }
 
-    ^cargo ...$toolchain llvm-cov report ...$ignore_args --lcov --output-path $lcov_file
+    # The first report merges the profile. llvm-cov fails it when no test
+    # object maps any code; that is a workspace with no executable code only
+    # when the merged profile records no function either.
+    let lcov_report = (^cargo ...$toolchain llvm-cov report ...$ignore_args --lcov --output-path $lcov_file | complete)
+    print --no-newline $lcov_report.stdout
+    print -e --no-newline $lcov_report.stderr
+    if $lcov_report.exit_code != 0 {
+        let functions = (profile-functions $toolchain)
+        if (nothing-to-cover $lcov_report.stderr $functions) {
+            print $"::notice title=Rust coverage::(nothing-to-cover-message $functions)"
+            let summary = (render-nothing-to-cover $functions)
+            print $summary
+            if not ($env.GITHUB_STEP_SUMMARY? | default "" | is-empty) {
+                $"($summary)\n" | save --append $env.GITHUB_STEP_SUMMARY
+            }
+            "" | save --force $lcov_file
+            return
+        }
+        exit 1
+    }
     ^cargo ...$toolchain llvm-cov report ...$ignore_args --json --summary-only --output-path $summary_file
     ^cargo ...$toolchain llvm-cov report ...$ignore_args --summary-only
 
@@ -148,6 +167,31 @@ def main [] {
     if $failed {
         exit 1
     }
+}
+
+# The functions the merged profile under CARGO_TARGET_DIR records, read with
+# the toolchain's llvm-profdata, or null when there is not exactly one profile
+# or llvm-profdata cannot read it.
+def profile-functions [toolchain: list<string>]: nothing -> any {
+    let target = ($env.CARGO_TARGET_DIR? | default "target")
+    let profiles = (glob $"($target)/**/*.profdata")
+    if ($profiles | length) != 1 {
+        print -e $"expected one merged coverage profile under ($target), found ($profiles | length)"
+        return null
+    }
+    let host = (parse-rustc-host (^rustc ...$toolchain -vV))
+    if $host == null {
+        print -e "rustc -vV names no host triple"
+        return null
+    }
+    let sysroot = (^rustc ...$toolchain --print sysroot | str trim)
+    let profdata = ($sysroot | path join lib rustlib $host bin llvm-profdata)
+    let show = (^$profdata show ($profiles | first) | complete)
+    if $show.exit_code != 0 {
+        print -e $show.stderr
+        return null
+    }
+    parse-profile-functions $show.stdout
 }
 
 def collect-generated-header-paths []: nothing -> list<string> {
