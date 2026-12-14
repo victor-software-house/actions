@@ -22,6 +22,8 @@ repository calls it. A change to a piece updates its doc in the same change.
 2. **Callers pin by commit.**
    A repository references a workflow or catalog by commit SHA with a `# main, <date>` comment, never by branch.
    A change here reaches it only through a reviewed pin bump.
+   A workflow here pins this repository's own actions and workflows the same way, and `check:internal-pins` fails a pin whose code differs from HEAD.
+   So a change to an action takes two commits in one pull request: the change, then the pins that move to it.
 3. **This repository is public.**
    Keep local paths, machine names, private repository names and internal URLs
    out of every tracked file, commit message and pull request.
