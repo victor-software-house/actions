@@ -122,6 +122,13 @@ main() {
     fi
   done
   mode=$(field "$reply" mode)
+  case "$mode" in
+    read-write | read-only) ;;
+    *)
+      echo "::warning::The release mirror granted no known mode, so the job gets no build cache credentials"
+      return 0
+      ;;
+  esac
   {
     echo "AWS_ACCESS_KEY_ID=$(field "$reply" access_key_id)"
     echo "AWS_SECRET_ACCESS_KEY=$(field "$reply" secret_access_key)"
