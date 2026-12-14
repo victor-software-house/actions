@@ -202,15 +202,21 @@ jobs:
       id-token: write
     # Tools only the tests start, such as the shells a script test runs, live
     # in their own mise profiles, which only this job loads, and not for a
-    # documentation-only change, which runs no test. mise-action's
-    # cache key carries MISE_ENV, and MISE_LOCK_HASH covers every
-    # mise.<profile>.lock, so this job's cache never mixes with the others'.
+    # documentation-only change, which runs no test. The checks profile contains
+    # the tools of verify's deny, deps and check:toolchain, which this job and
+    # Static checks run. A repository without mise.checks.toml loads nothing
+    # more. The key of the toolchain cache names MISE_CACHE_ENV instead of
+    # MISE_ENV. It leaves out the checks profile, whose few small tools do not
+    # warrant a second copy of the Rust toolchain. A test profile stays in the
+    # key, and MISE_LOCK_HASH covers every mise.<profile>.lock.
     env:
       MISE_ENV: >-
-        ${{ needs.changes.outputs.scope != 'docs'
-        && inputs.test-profiles != ''
-        && format('ci,{0}', inputs.test-profiles)
-        || 'ci' }}
+        ${{ needs.changes.outputs.scope == 'docs' && 'ci'
+        || inputs.test-profiles != '' && format('ci,checks,{0}', inputs.test-profiles)
+        || 'ci,checks' }}
+      MISE_CACHE_ENV: >-
+        ${{ needs.changes.outputs.scope != 'docs' && inputs.test-profiles != ''
+        && format('ci,{0}', inputs.test-profiles) || 'ci' }}
       PRIMARY_SHARD: >-
         ${{ toJSON(matrix.task) == toJSON(fromJSON(inputs.verify-tasks)[0])
         && !matrix.task.runner }}
@@ -303,7 +309,9 @@ jobs:
       # keeps toolchains in ~/.rustup and ~/.cargo by default. Moving both
       # under the data directory on every job without a cache volume keeps all
       # jobs on one shared "-rustup" cache key instead of duplicating toolchains
-      # across build, static, publish, and registry runs.
+      # across build, static, publish, and registry runs. A job whose profiles
+      # add only small tools sets MISE_CACHE_ENV to the profiles that belong in
+      # the key; a later job installs the tools the restored entry lacks.
       - &keep-toolchains
         name: Keep the toolchains in the mise cache
         if: >-
@@ -333,7 +341,7 @@ jobs:
           working_directory: ${{ inputs.working-directory }}
           cache: ${{ env.TOOLCHAIN_CACHE == 'true' || !inputs.cache-volume }}
           cache_save_post: "false"
-          cache_key: '{{#if env.MISE_LOCK_HASH}}{{cache_key_prefix}}-{{platform}}-{{version}}{{#if mise_env}}-{{mise_env}}{{/if}}-lock-{{env.MISE_LOCK_HASH}}{{else}}{{default}}{{/if}}{{#if env.MISE_RUSTUP_HOME}}-rustup{{/if}}'
+          cache_key: '{{#if env.MISE_LOCK_HASH}}{{cache_key_prefix}}-{{platform}}-{{version}}{{#if env.MISE_CACHE_ENV}}-{{env.MISE_CACHE_ENV}}{{else}}{{#if mise_env}}-{{mise_env}}{{/if}}{{/if}}-lock-{{env.MISE_LOCK_HASH}}{{else}}{{default}}{{/if}}{{#if env.MISE_RUSTUP_HOME}}-rustup{{/if}}'
       - &remove-partial-toolchains
         name: Stop the first install and remove partly installed toolchains
         if: steps.toolchain.outcome == 'failure'
@@ -381,7 +389,7 @@ jobs:
           working_directory: ${{ inputs.working-directory }}
           cache: ${{ env.TOOLCHAIN_CACHE == 'true' || !inputs.cache-volume }}
           cache_save_post: "false"
-          cache_key: '{{#if env.MISE_LOCK_HASH}}{{cache_key_prefix}}-{{platform}}-{{version}}{{#if mise_env}}-{{mise_env}}{{/if}}-lock-{{env.MISE_LOCK_HASH}}{{else}}{{default}}{{/if}}{{#if env.MISE_RUSTUP_HOME}}-rustup{{/if}}'
+          cache_key: '{{#if env.MISE_LOCK_HASH}}{{cache_key_prefix}}-{{platform}}-{{version}}{{#if env.MISE_CACHE_ENV}}-{{env.MISE_CACHE_ENV}}{{else}}{{#if mise_env}}-{{mise_env}}{{/if}}{{/if}}-lock-{{env.MISE_LOCK_HASH}}{{else}}{{default}}{{/if}}{{#if env.MISE_RUSTUP_HOME}}-rustup{{/if}}'
       # A documentation-only pull request: the repository's tools without the
       # Rust toolchain, then the documentation checks it defines. The mise
       # cache stays off, so this run never saves a cache without Rust that a
@@ -582,9 +590,12 @@ jobs:
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.scope != 'docs' }}
     runs-on: ${{ inputs.light-runner }}
     # No cache volume here, so the toolchain steps use the GitHub mise cache
-    # on every runner.
+    # on every runner. The checks profile contains the tools deny, deps and
+    # check:toolchain run; the cache key leaves it out (see Build and test).
     env:
       TOOLCHAIN_CACHE: "true"
+      MISE_ENV: ci,checks
+      MISE_CACHE_ENV: ci
     permissions:
       contents: read
       # check:versions reads the pull request when verifying version changes.
@@ -672,6 +683,11 @@ jobs:
     needs: changes
     if: ${{ inputs.semver && !cancelled() && !github.event.pull_request.draft && github.event_name != 'schedule' && needs.changes.outputs.scope != 'docs' }}
     runs-on: ${{ fromJSON(inputs.read-only-runner) }}
+    # cargo-semver-checks lives in the semver profile, which no other job loads.
+    # The cache key leaves it out, so this job shares the toolchain cache.
+    env:
+      MISE_ENV: ci,semver
+      MISE_CACHE_ENV: ci
     permissions:
       contents: read
       # The mise action's release mirror session token.

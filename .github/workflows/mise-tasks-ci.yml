@@ -77,6 +77,9 @@ jobs:
     if: ${{ inputs.publish }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
+    # crane lives in the publish profile, which only this job loads.
+    env:
+      MISE_ENV: ci,publish
     permissions:
       contents: read
       # The mise action's release mirror session token.

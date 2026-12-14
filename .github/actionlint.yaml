@@ -9,8 +9,9 @@ paths:
       # plus the fixed steps, and GitHub expressions have no arithmetic.
       - missing-timeout
       # mise-action renders its cache_key input as a Handlebars template, so
-      # {{env.MISE_LOCK_HASH}} is meant for it, not for GitHub.
-      - '"\{\{env\.MISE_LOCK_HASH\}\}" is not an expression.+'
+      # {{env.MISE_LOCK_HASH}} and {{env.MISE_CACHE_ENV}} are meant for it,
+      # not for GitHub.
+      - '"\{\{env\.(MISE_LOCK_HASH|MISE_CACHE_ENV)\}\}" is not an expression.+'
   .github/workflows/bun-ci.yml:
     ignore:
       # As in rust-ci.yml: every step of the build job sets its own timeout,
