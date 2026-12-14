@@ -73,3 +73,54 @@ jobs:
           ttl-minutes: 10
       - name: Show the remote cache
         run: mbx doctor
+
+  # Restores a probe directory from the commit-keyed build cache.
+  # A pull request gets read-only credentials, and its restore shows that the
+  # bucket accepts the signed requests, since a refused one fails the step.
+  # A merge group or a push to main saves the probe as its commit's archive,
+  # which the next pull request restores from its base.
+  build-cache:
+    if: ${{ !github.event.pull_request.draft }}
+    name: Build cache
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # The credentials action exchanges it for the build cache's credentials.
+      id-token: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 10
+      - name: Get the build cache credentials
+        id: credentials
+        uses: ./r2-credentials
+        with:
+          endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
+          key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
+          ttl-minutes: 10
+      # A fork's pull request gets no credentials. Any other run that got
+      # none fails here, since the restore needs them.
+      - name: Restore the probe
+        id: restore
+        if: ${{ !github.event.pull_request.head.repo.fork }}
+        uses: ./build-cache/restore
+        with:
+          path: .build-cache-probe
+          scope: actions-ci-probe
+          depth: 10
+      - name: Write the probe
+        env:
+          RESTORED: ${{ steps.restore.outputs.commit }}
+        run: |
+          mkdir -p .build-cache-probe
+          echo "restored from ${RESTORED:-nothing}" >.build-cache-probe/restored
+          echo "$GITHUB_SHA" >.build-cache-probe/commit
+      - name: Save the probe
+        if: steps.credentials.outputs.mode == 'read-write'
+        uses: ./build-cache/save
+        with:
+          path: .build-cache-probe
+          scope: actions-ci-probe

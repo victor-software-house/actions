@@ -1,0 +1,41 @@
+name: build-cache/restore
+description: >-
+  Restore a directory from the organization's R2 build cache: the archive of
+  the nearest of HEAD and its first parents that has one
+author: victor-software-house
+
+inputs:
+  path:
+    description: The directory to restore, relative to the workspace
+    required: true
+  scope:
+    description: >-
+      What the archive depends on besides the commit, such as the OS, the
+      architecture and the toolchain; letters, digits, dot, dash and
+      underscore
+    required: true
+  depth:
+    description: >-
+      How many commits to search, HEAD first; the checkout must hold that
+      much history
+    default: "50"
+
+outputs:
+  commit:
+    description: The commit whose archive was restored; empty on a miss
+    value: ${{ steps.restore.outputs.commit }}
+  distance:
+    description: How many first parents lie between HEAD and that commit
+    value: ${{ steps.restore.outputs.distance }}
+
+runs:
+  using: composite
+  steps:
+    - name: Restore the build cache
+      id: restore
+      shell: bash
+      env:
+        CACHE_PATH: ${{ inputs.path }}
+        CACHE_SCOPE: ${{ inputs.scope }}
+        CACHE_DEPTH: ${{ inputs.depth }}
+      run: '"$GITHUB_ACTION_PATH/../build-cache.sh" restore'

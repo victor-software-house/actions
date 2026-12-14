@@ -1,0 +1,33 @@
+name: build-cache/save
+description: >-
+  Save a directory to the organization's R2 build cache as the archive of the
+  run's commit; needs the read-write credentials of a merge group or a push
+  to the default branch
+author: victor-software-house
+
+inputs:
+  path:
+    description: The directory to save, relative to the workspace
+    required: true
+  scope:
+    description: >-
+      What the archive depends on besides the commit, such as the OS, the
+      architecture and the toolchain; letters, digits, dot, dash and
+      underscore
+    required: true
+
+outputs:
+  saved:
+    description: Whether the step uploaded an archive
+    value: ${{ steps.save.outputs.saved }}
+
+runs:
+  using: composite
+  steps:
+    - name: Save the build cache
+      id: save
+      shell: bash
+      env:
+        CACHE_PATH: ${{ inputs.path }}
+        CACHE_SCOPE: ${{ inputs.scope }}
+      run: '"$GITHUB_ACTION_PATH/../build-cache.sh" save'
