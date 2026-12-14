@@ -31,18 +31,26 @@ steps:
 A job with no OIDC token, an empty `endpoint`, or no complete answer from the mirror gets a warning, an empty `mode` and no credentials, and the step passes.
 A fork's pull request gets neither secret nor OIDC token.
 
-The credentials cannot be renewed, so `ttl-minutes` must outlast the job.
+The credentials cannot be renewed, so `ttl-minutes` must outlast the steps that use them.
 The action replaces any AWS credentials an earlier step set, so run it after the job's AWS steps, or in a job of its own.
 Every later step of the job can read them; they reach only the repository's own prefix and expire.
+
+## Drop
+
+With `drop: true`, the action clears every variable an earlier call exported, and asks the mirror nothing.
+A build that runs code it did not review, such as a dependency's build plugin, should run after a drop.
+Read-write credentials in its environment would let that code overwrite another commit's archive.
+Call the action again after the build to save.
 
 ## Inputs
 
 | Input | Default | Meaning |
 |:--|:--|:--|
-| `endpoint` | required | The release mirror's address, from an organization secret; empty exports no credentials |
+| `endpoint` | empty | The release mirror's address, from an organization secret; empty exports no credentials |
 | `key` | empty | The key in the user name of the job's mirror login |
-| `ttl-minutes` | required | How long the credentials last, from 10 to 360 |
+| `ttl-minutes` | empty | How long the credentials last, from 10 to 360; needed unless `drop` is `true` |
 | `generation` | `v1` | The cache generation; a new one starts an empty namespace |
+| `drop` | `false` | `true` clears the credentials an earlier call exported |
 
 ## Outputs
 

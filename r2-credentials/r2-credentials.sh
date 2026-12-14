@@ -9,9 +9,27 @@
 # A job without an endpoint, an OIDC token or an answer gets a warning and no
 # credentials, and the step still passes: a cache only speeds a job up.
 #
+# With DROP=true it clears every variable it exports instead, so the steps
+# after it cannot reach the bucket.
+#
 # curl reads each credential from a config on stdin, so none appears in a
 # process's arguments. Each request ends within 30 seconds.
 set -euo pipefail
+
+# Every variable the exchange exports, which a drop clears.
+exported=(
+  AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+  MBX_REMOTE_URL MBX_REMOTE_NAMESPACE MBX_REMOTE_S3_ENDPOINT MBX_REMOTE_S3_REGION
+  MBX_REMOTE_MODE MBX_REMOTE_TRUST_WRITES
+)
+
+drop() {
+  local name
+  for name in "${exported[@]}"; do
+    echo "$name="
+  done >>"$GITHUB_ENV"
+  echo "The later steps of the job have no build cache credentials"
+}
 
 # The address with a scheme and no trailing slash, or nothing.
 endpoint_url() {
@@ -83,6 +101,14 @@ field() {
 
 main() {
   local endpoint route oidc reply name value mode
+  case "${DROP:-false}" in
+    true)
+      drop
+      return 0
+      ;;
+    false) ;;
+    *) fail "drop must be true or false, got '$DROP'" ;;
+  esac
   check_inputs
   endpoint=$(endpoint_url)
   if [ -n "$endpoint" ]; then

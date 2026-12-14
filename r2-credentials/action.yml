@@ -10,7 +10,7 @@ inputs:
     description: >-
       The release mirror's address, from an organization secret; empty exports
       no credentials
-    required: true
+    default: ""
   key:
     description: >-
       The key in the user name of a CI job's mirror login, from an
@@ -19,12 +19,17 @@ inputs:
     default: ""
   ttl-minutes:
     description: >-
-      How long the credentials last, from 10 to 360; make it outlast the job,
-      since they cannot be renewed
-    required: true
+      How long the credentials last, from 10 to 360; make it outlast the steps
+      that use them, since they cannot be renewed; needed unless drop is true
+    default: ""
   generation:
     description: The cache generation; change it to start an empty namespace
     default: v1
+  drop:
+    description: >-
+      true clears the credentials an earlier call exported, so the later steps
+      of the job, such as a build, cannot reach the bucket
+    default: "false"
 
 outputs:
   mode:
@@ -44,4 +49,5 @@ runs:
         KEY: ${{ inputs.key }}
         TTL_MINUTES: ${{ inputs.ttl-minutes }}
         GENERATION: ${{ inputs.generation }}
+        DROP: ${{ inputs.drop }}
       run: '"$GITHUB_ACTION_PATH/r2-credentials.sh"'

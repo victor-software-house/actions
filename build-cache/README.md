@@ -21,21 +21,34 @@ steps:
     with:
       endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
       key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
-      ttl-minutes: 60
+      ttl-minutes: 10
   - if: steps.credentials.outputs.mode != ''
     continue-on-error: true
     uses: victor-software-house/actions/build-cache/restore@<commit> # main, <date>
     with:
       path: .build
       scope: swift-Linux-X64-6.4.3
+  - uses: victor-software-house/actions/r2-credentials@<commit> # main, <date>
+    with:
+      drop: true
   - run: swift build
-  - if: steps.credentials.outputs.mode == 'read-write'
+  - id: write_credentials
+    if: steps.credentials.outputs.mode == 'read-write'
+    uses: victor-software-house/actions/r2-credentials@<commit> # main, <date>
+    with:
+      endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
+      key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
+      ttl-minutes: 15
+  - if: steps.write_credentials.outputs.mode == 'read-write'
     continue-on-error: true
     uses: victor-software-house/actions/build-cache/save@<commit> # main, <date>
     with:
       path: .build
       scope: swift-Linux-X64-6.4.3
 ```
+
+The build runs between a drop and a second call for credentials.
+A dependency's build plugin then never has the credentials, which could overwrite the archive of any commit.
 
 ## Keys
 
@@ -69,7 +82,7 @@ Any answer but 200 or 404, such as a refused credential, fails the step.
 ## save
 
 It archives the directory and uploads it as the archive of `GITHUB_SHA`, unless the bucket has that archive already.
-Run it only with read-write credentials, after the build passed.
+Run it only with read-write credentials, fetched after the build passed.
 An archive above 4.9 GiB, under R2's limit for one upload, is not saved, with a warning.
 
 ## Inputs

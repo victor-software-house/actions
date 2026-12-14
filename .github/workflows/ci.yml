@@ -111,15 +111,29 @@ jobs:
           path: .build-cache-probe
           scope: actions-ci-probe
           depth: 10
+      - name: Drop the build cache credentials
+        uses: ./r2-credentials
+        with:
+          drop: true
+      # The build between a drop and the next exchange has no credentials.
       - name: Write the probe
         env:
           RESTORED: ${{ steps.restore.outputs.commit }}
         run: |
+          test -z "${AWS_SESSION_TOKEN:-}"
           mkdir -p .build-cache-probe
           echo "restored from ${RESTORED:-nothing}" >.build-cache-probe/restored
           echo "$GITHUB_SHA" >.build-cache-probe/commit
-      - name: Save the probe
+      - name: Get the build cache credentials to save
+        id: write_credentials
         if: steps.credentials.outputs.mode == 'read-write'
+        uses: ./r2-credentials
+        with:
+          endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
+          key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
+          ttl-minutes: 10
+      - name: Save the probe
+        if: steps.write_credentials.outputs.mode == 'read-write'
         uses: ./build-cache/save
         with:
           path: .build-cache-probe
