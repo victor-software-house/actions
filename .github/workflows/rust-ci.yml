@@ -202,15 +202,16 @@ jobs:
       id-token: write
     # Tools only the tests start, such as the shells a script test runs, live
     # in their own mise profiles, which only this job loads, and not for a
-    # documentation-only change, which runs no test. mise-action's
-    # cache key carries MISE_ENV, and MISE_LOCK_HASH covers every
-    # mise.<profile>.lock, so this job's cache never mixes with the others'.
+    # documentation-only change, which runs no test. The checks profile contains
+    # the tools of verify's deny, deps and check:toolchain, which this job and
+    # Static checks run. A repository without mise.checks.toml loads nothing
+    # more. mise-action's cache key carries MISE_ENV, and MISE_LOCK_HASH covers
+    # every mise.<profile>.lock, so this job's cache never mixes with the others'.
     env:
       MISE_ENV: >-
-        ${{ needs.changes.outputs.scope != 'docs'
-        && inputs.test-profiles != ''
-        && format('ci,{0}', inputs.test-profiles)
-        || 'ci' }}
+        ${{ needs.changes.outputs.scope == 'docs' && 'ci'
+        || inputs.test-profiles != '' && format('ci,checks,{0}', inputs.test-profiles)
+        || 'ci,checks' }}
       PRIMARY_SHARD: >-
         ${{ toJSON(matrix.task) == toJSON(fromJSON(inputs.verify-tasks)[0])
         && !matrix.task.runner }}
@@ -582,9 +583,11 @@ jobs:
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.outputs.scope != 'docs' }}
     runs-on: ${{ inputs.light-runner }}
     # No cache volume here, so the toolchain steps use the GitHub mise cache
-    # on every runner.
+    # on every runner. The checks profile contains the tools deny, deps and
+    # check:toolchain run.
     env:
       TOOLCHAIN_CACHE: "true"
+      MISE_ENV: ci,checks
     permissions:
       contents: read
       # check:versions reads the pull request when verifying version changes.
@@ -672,6 +675,9 @@ jobs:
     needs: changes
     if: ${{ inputs.semver && !cancelled() && !github.event.pull_request.draft && github.event_name != 'schedule' && needs.changes.outputs.scope != 'docs' }}
     runs-on: ${{ fromJSON(inputs.read-only-runner) }}
+    # cargo-semver-checks lives in the semver profile, which no other job loads.
+    env:
+      MISE_ENV: ci,semver
     permissions:
       contents: read
       # The mise action's release mirror session token.
