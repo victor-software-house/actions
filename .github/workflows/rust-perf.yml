@@ -98,7 +98,7 @@ jobs:
         id: toolchain
         continue-on-error: true
         timeout-minutes: 5
-        uses: victor-software-house/actions/mise@709f38b9fd8a10a921917308bb8abe921182ce26 # main, 2026-11-26
+        uses: victor-software-house/actions/mise@5857271d8c0cfe83e063f376e1a1e4a300d9cd74 # main, 2026-12-14
         env:
           RUSTUP_DOWNLOAD_TIMEOUT: "30"
           MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
@@ -113,7 +113,7 @@ jobs:
         name: Install locked toolchain (retry)
         if: steps.toolchain.outcome == 'failure'
         timeout-minutes: 5
-        uses: victor-software-house/actions/mise@709f38b9fd8a10a921917308bb8abe921182ce26 # main, 2026-11-26
+        uses: victor-software-house/actions/mise@5857271d8c0cfe83e063f376e1a1e4a300d9cd74 # main, 2026-12-14
         env:
           RUSTUP_DOWNLOAD_TIMEOUT: "30"
           MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
@@ -127,7 +127,7 @@ jobs:
       - name: Build base and head perf binaries
         id: plan
         timeout-minutes: ${{ inputs.timeout-minutes }}
-        uses: victor-software-house/actions/rust-perf/build@1cbf5fa9f22a3ff5a07d8282135f259c4dbbf0ad # main, 2026-12-05
+        uses: victor-software-house/actions/rust-perf/build@5857271d8c0cfe83e063f376e1a1e4a300d9cd74 # main, 2026-12-14
         with:
           working-directory: ${{ inputs.working-directory }}
           manifest-path: ${{ inputs.manifest-path }}
@@ -177,7 +177,7 @@ jobs:
           path: ${{ inputs.working-directory }}/target/perf/bundle
       - name: Run Valgrind shard
         timeout-minutes: ${{ inputs.timeout-minutes }}
-        uses: victor-software-house/actions/rust-perf/run@1cbf5fa9f22a3ff5a07d8282135f259c4dbbf0ad # main, 2026-12-05
+        uses: victor-software-house/actions/rust-perf/run@5857271d8c0cfe83e063f376e1a1e4a300d9cd74 # main, 2026-12-14
         with:
           working-directory: ${{ inputs.working-directory }}
           shard: ${{ matrix.shard }}/${{ inputs.shards }}
@@ -209,7 +209,7 @@ jobs:
       - *install-toolchain-retry
       - name: Check bench workspace
         timeout-minutes: ${{ inputs.timeout-minutes }}
-        uses: victor-software-house/actions/rust-perf/check@1cbf5fa9f22a3ff5a07d8282135f259c4dbbf0ad # main, 2026-12-05
+        uses: victor-software-house/actions/rust-perf/check@5857271d8c0cfe83e063f376e1a1e4a300d9cd74 # main, 2026-12-14
         with:
           working-directory: ${{ inputs.working-directory }}
           manifest-path: ${{ inputs.manifest-path }}
@@ -223,7 +223,7 @@ jobs:
     permissions:
       actions: read
     steps:
-      - uses: victor-software-house/actions/verify-jobs@1c5fa491b36ade8795cca7288caf078851ff9520 # main, 2026-11-14
+      - uses: victor-software-house/actions/verify-jobs@5857271d8c0cfe83e063f376e1a1e4a300d9cd74 # main, 2026-12-14
         with:
           needs: ${{ toJSON(needs) }}
           jobs: build run check

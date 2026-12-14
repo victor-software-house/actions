@@ -68,3 +68,4 @@ includes = ["oci::ghcr.io/<owner>/tasks-<group>@sha256:<digest>"]
 | `check:template-on` | `template:on` passes each `--data` answer to `copier update` as its own argument, and rejects a value without `=` and the keys `pieces` and `pieces_extra` |
 | `check:docs-probes` | `check:docs` fails each probe crate that breaks the docs standard, and passes the rest |
 | `check:rust-actions` | Unit tests for the `rust-coverage` and `rust-perf` Nushell action libraries |
+| `check:internal-pins` | Each workflow or action here that pins one of this repository's actions or workflows names a commit where that code matches HEAD; it first proves itself on a fixture with a stale pin and a current one |
