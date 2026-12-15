@@ -44,8 +44,9 @@ runs:
   steps:
     # Documentation is the root's Markdown files, docs/, openspec/, the ledger
     # and the changeset fragments.
-    # Version metadata is consumed fragments, changelogs, manifests and locks,
-    # whose diffs build-scope.sh verifies contain only local version bumps.
+    # Version metadata is consumed fragments, changelogs, VERSION, XcodeGen's
+    # project.yml, manifests and locks, whose diffs build-scope.sh verifies
+    # contain only local version bumps.
     - name: Detect changed paths
       id: filter
       if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
@@ -73,6 +74,9 @@ runs:
             - 'package.json'
             - '**/package.json'
             - 'bun.lock'
+            - 'VERSION'
+            - 'project.yml'
+            - '**/project.yml'
     - name: Classify changed scope
       id: scope
       shell: bash
