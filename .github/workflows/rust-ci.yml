@@ -454,7 +454,7 @@ jobs:
         if: needs.changes.outputs.scope != 'docs' && inputs.cache-volume && !matrix.task.runner
         continue-on-error: true
         timeout-minutes: 2
-        uses: victor-software-house/mr-boxington-action@ebb7a11fae86327403e3d9004b14fb1fdee2d146 # v1.8.1-vsh.1
+        uses: victor-software-house/mr-boxington-action@99f81f12188bc720787496259656eb1c471a3144 # v1.8.1-vsh.2
         with:
           working-directory: ${{ inputs.working-directory }}
           backend: local
@@ -743,7 +743,7 @@ jobs:
         if: inputs.cache-volume
         continue-on-error: true
         timeout-minutes: 2
-        uses: victor-software-house/mr-boxington-action@ebb7a11fae86327403e3d9004b14fb1fdee2d146 # v1.8.1-vsh.1
+        uses: victor-software-house/mr-boxington-action@99f81f12188bc720787496259656eb1c471a3144 # v1.8.1-vsh.2
         with:
           working-directory: ${{ inputs.working-directory }}
           backend: local
