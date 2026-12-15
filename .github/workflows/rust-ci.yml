@@ -154,7 +154,7 @@ jobs:
           fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '2' }}
       - name: Classify changed scope
         id: scope
-        uses: victor-software-house/actions/build-scope@e5d43965573528a4232a652ae8ddf07eba602b9b # main, 2026-12-01
+        uses: victor-software-house/actions/build-scope@877ad8fc98633411db9a86b2282a2dcb5b035ae8 # main, 2026-12-14
         with:
           rust: true
           published: ${{ inputs.semver && 'true' || 'false' }}
