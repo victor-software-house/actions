@@ -80,6 +80,14 @@ cat >bun.lock <<'EOF'
   }
 }
 EOF
+printf '0.1.0\n' >VERSION
+cat >project.yml <<'EOF'
+name: Demo
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+EOF
 printf '# Demo\n' >README.md
 printf '# Changelog\n' >CHANGELOG.md
 printf 'prefix: DEM\n' >tasks.yaml
@@ -204,7 +212,38 @@ run_case "bun external dep bump is code" code true \
   EVENT_NAME=pull_request IS_VERSION_PR=true BUN=true \
   ALL=1 DOCS=0 DOCS_FILES='[]' VERSION=1 VERSION_FILES='["package.json"]'
 
-# 11. workflow_dispatch always stays code.
+# 11. Pure Swift Version PR (VERSION + XcodeGen MARKETING_VERSION + CHANGELOG + .changeset), on a PR and in a merge group.
+reset_base
+git rm -q .changeset/fix.md
+printf '\n## 0.1.1\n' >>CHANGELOG.md
+sed -i.bak 's/0\.1\.0/0.1.1/' VERSION project.yml
+rm -f VERSION.bak project.yml.bak
+git commit -q -am "swift version"
+for event in pull_request merge_group; do
+  run_case "pure swift Version PR on $event is version" version false \
+    EVENT_NAME=$event IS_VERSION_PR=$([ $event = pull_request ] && echo true || echo false) SWIFT=true \
+    ALL=4 DOCS=2 DOCS_FILES='[".changeset/fix.md","CHANGELOG.md"]' \
+    VERSION=4 VERSION_FILES='[".changeset/fix.md","CHANGELOG.md","VERSION","project.yml"]'
+done
+
+# 12. Any other project.yml setting stays code, even beside a version bump.
+reset_base
+sed -i.bak -e 's/0\.1\.0/0.1.1/' -e 's/CURRENT_PROJECT_VERSION: "1"/CURRENT_PROJECT_VERSION: "2"/' project.yml
+rm -f project.yml.bak
+git commit -q -am "project setting"
+run_case "project.yml build setting change is code" code true \
+  EVENT_NAME=pull_request IS_VERSION_PR=true SWIFT=true \
+  ALL=1 DOCS=0 DOCS_FILES='[]' VERSION=1 VERSION_FILES='["project.yml"]'
+
+# 13. A VERSION line that is not a version stays code.
+reset_base
+printf 'next\n' >VERSION
+git commit -q -am "version text"
+run_case "non-version VERSION content is code" code true \
+  EVENT_NAME=pull_request IS_VERSION_PR=true SWIFT=true \
+  ALL=1 DOCS=0 DOCS_FILES='[]' VERSION=1 VERSION_FILES='["VERSION"]'
+
+# 14. workflow_dispatch always stays code.
 reset_base
 run_case "workflow_dispatch is code" code true \
   EVENT_NAME=workflow_dispatch IS_VERSION_PR=false RUST=true PUBLISHED=true \

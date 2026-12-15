@@ -45,7 +45,8 @@ changes:
 ### Rules
 
 - **`docs`**: every changed path is documentation (`*.md`, `docs/**`, `openspec/**`, `tasks.yaml`, `.changeset/*.md`) and no enabled source or published manifest reads it.
-- **`version`**: every changed path is release version metadata (`.changeset/*.md`, `CHANGELOG.md`, `**/CHANGELOG.md`, `Cargo.toml`, `**/Cargo.toml`, `Cargo.lock`, `**/Cargo.lock`, `package.json`, `**/package.json`, `bun.lock`) and every changed manifest or lockfile alters only local package versions.
+- **`version`**: every changed path is release version metadata (`.changeset/*.md`, `CHANGELOG.md`, `**/CHANGELOG.md`, `Cargo.toml`, `**/Cargo.toml`, `Cargo.lock`, `**/Cargo.lock`, `package.json`, `**/package.json`, `bun.lock`, `VERSION`, `project.yml`, `**/project.yml`) and every changed manifest or lockfile alters only local package versions.
+  A `VERSION` file may change only its version number, and an XcodeGen `project.yml` only its `MARKETING_VERSION` value.
   On `pull_request`, the branch must also be a same-repository `verctl/release/<default>` branch targeting the default branch.
   External dependency bumps, added or deleted manifests, and served files outside that list stay `code`.
 - **`code`**: everything else, including non-PR and non-merge-group events such as `push` or `workflow_dispatch`.

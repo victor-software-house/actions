@@ -6,7 +6,8 @@
 #   manifest reads.
 # - version: a pure release version bump (verctl/release/<default> on
 #   pull_request, or an equivalent diff on merge_group) touching only consumed
-#   fragments, changelogs, and local version fields in manifests and lockfiles.
+#   fragments, changelogs, a VERSION file, XcodeGen's MARKETING_VERSION, and
+#   local version fields in manifests and lockfiles.
 # - code: anything else, or any non-PR/merge-group event.
 set -euo pipefail
 
@@ -268,15 +269,15 @@ cargo_lock_version_only() {
   ' "$file" -
 }
 
-# Succeeds only when every diff hunk in package.json or bun.lock changes only
-# "version": "..." fields.
-json_version_only() {
-  local base=$1 file=$2
+# Succeeds only when every diff hunk in $2 replaces lines matching the ERE $3,
+# one for one, with lines that differ only in their version number.
+version_lines_only() {
+  local base=$1 file=$2 line=$3
   is_modified_only "$base" "$file" || return 1
   [ -f "$file" ] || return 1
-  git diff -U0 "$base" HEAD -- "$file" | awk '
+  git diff -U0 "$base" HEAD -- "$file" | awk -v line="$line" '
     function norm_version(s) {
-      sub(/"version"[[:space:]]*:[[:space:]]*"[^"]*"/, "\"version\": \"<VER>\"", s)
+      sub(/[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*/, "<VER>", s)
       return s
     }
     function check_hunk(i, r, a, rn, an) {
@@ -288,8 +289,7 @@ json_version_only() {
       for (i = 1; i <= rem_n; i++) {
         r = rem[i]
         a = add[i]
-        if (r !~ /^[[:space:]]*"version":[[:space:]]*"[^"]*",?[[:space:]]*$/ ||
-            a !~ /^[[:space:]]*"version":[[:space:]]*"[^"]*",?[[:space:]]*$/) {
+        if (r !~ line || a !~ line) {
           bad = 1
           return
         }
@@ -346,7 +346,13 @@ is_version_only() {
         cargo_lock_version_only "$base" "$file" || return 1
         ;;
       package.json | */package.json | bun.lock)
-        json_version_only "$base" "$file" || return 1
+        version_lines_only "$base" "$file" '^[[:space:]]*"version":[[:space:]]*"[^"]*",?[[:space:]]*$' || return 1
+        ;;
+      VERSION)
+        version_lines_only "$base" "$file" '^[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*$' || return 1
+        ;;
+      project.yml | */project.yml)
+        version_lines_only "$base" "$file" '^[[:space:]]*MARKETING_VERSION:[[:space:]]*"?[0-9][^"]*"?[[:space:]]*$' || return 1
         ;;
       .changeset/*.md | CHANGELOG.md | */CHANGELOG.md)
         ;;
