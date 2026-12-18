@@ -443,21 +443,24 @@ jobs:
         if: needs.changes.outputs.scope != 'docs' && (!inputs.cache-volume || matrix.task.runner)
         continue-on-error: true
         timeout-minutes: 3
-        uses: victor-software-house/actions/mbx-cache@6020147cbc12386f373ac3366a0ef961dd76539b # main, 2026-12-18
+        uses: victor-software-house/actions/mbx-cache@f93e5547be8403e9cc8f07c63fa6277cdd893909 # main, 2026-12-18
         with:
           endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
           key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
           ttl-minutes: 120
       # On a cache volume mbx's store is already in place: the local backend
-      # only sets mbx up, with no restore or export.
+      # sets mbx up and, on an empty volume, seeds portable objects once from
+      # the GitHub Actions cache via empty-volume-fallback.
       - name: Cache builds with mbx on the volume
         if: needs.changes.outputs.scope != 'docs' && inputs.cache-volume && !matrix.task.runner
         continue-on-error: true
         timeout-minutes: 2
-        uses: victor-software-house/mr-boxington-action@ebb7a11fae86327403e3d9004b14fb1fdee2d146 # v1.8.1-vsh.1
+        uses: victor-software-house/mr-boxington-action@5f326fcd356701ff6f27d3ed1de82599ecbfa995 # v1.10.1-vsh.1
         with:
           working-directory: ${{ inputs.working-directory }}
           backend: local
+          mbx-repository: victor-software-house/mr-boxington
+          version: 2.2.1-vsh.1
           summary: off
           savings: off
       # A pull request runs only the tests its diff can reach; a merge queue
@@ -733,7 +736,7 @@ jobs:
         if: ${{ !inputs.cache-volume }}
         continue-on-error: true
         timeout-minutes: 3
-        uses: victor-software-house/actions/mbx-cache@6020147cbc12386f373ac3366a0ef961dd76539b # main, 2026-12-18
+        uses: victor-software-house/actions/mbx-cache@f93e5547be8403e9cc8f07c63fa6277cdd893909 # main, 2026-12-18
         with:
           endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
           key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
@@ -743,10 +746,12 @@ jobs:
         if: inputs.cache-volume
         continue-on-error: true
         timeout-minutes: 2
-        uses: victor-software-house/mr-boxington-action@ebb7a11fae86327403e3d9004b14fb1fdee2d146 # v1.8.1-vsh.1
+        uses: victor-software-house/mr-boxington-action@5f326fcd356701ff6f27d3ed1de82599ecbfa995 # v1.10.1-vsh.1
         with:
           working-directory: ${{ inputs.working-directory }}
           backend: local
+          mbx-repository: victor-software-house/mr-boxington
+          version: 2.2.1-vsh.1
           summary: off
           savings: off
       # Compares the public API with the last release on crates.io.
