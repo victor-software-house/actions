@@ -24,13 +24,96 @@ case "$runner_os" in
 esac
 
 # Inspect a mise TOML file for a tool declaration under [tools] or [tools.<tool>].
-# Prints PIN:<version> for a plain numeric string pin, COMPLEX for any other
-# form (inline table, array, subsection table, ref), or empty if absent.
+# Prints PIN:<version> for a numeric string or a simple `{ version, os }` inline table.
+# Prints SKIP when the table's `os` excludes the runner so lower-precedence files apply.
+# Prints COMPLEX for any other form, or empty when the tool is absent.
 inspect_tool_pin() {
   file="$1"
   tool="$2"
+  target_os="${3:-}"
   [ -f "$file" ] || return 0
-  awk -v tool="$tool" '
+  awk -v tool="$tool" -v target_os="$target_os" '
+    function trim(s) {
+      sub(/^[[:space:]]+/, "", s)
+      sub(/[[:space:]]+$/, "", s)
+      return s
+    }
+    function parse_inline_table(rhs,    inner, i, c, in_s, q, depth, entry, n, parts, idx, k, v, ver, has_os, os_matched, list_s, os_n, os_items, j, item) {
+      inner = trim(substr(rhs, 2, length(rhs) - 2))
+      if (inner == "") return "COMPLEX"
+      n = 0
+      entry = ""
+      in_s = 0
+      q = ""
+      depth = 0
+      for (i = 1; i <= length(inner); i++) {
+        c = substr(inner, i, 1)
+        if (in_s) {
+          entry = entry c
+          if (c == q) in_s = 0
+        } else if (c == "\"" || c == "\047") {
+          in_s = 1
+          q = c
+          entry = entry c
+        } else if (c == "[" || c == "{") {
+          depth++
+          entry = entry c
+        } else if (c == "]" || c == "}") {
+          depth--
+          if (depth < 0) return "COMPLEX"
+          entry = entry c
+        } else if (c == "," && depth == 0) {
+          parts[++n] = entry
+          entry = ""
+        } else {
+          entry = entry c
+        }
+      }
+      if (in_s || depth != 0) return "COMPLEX"
+      if (trim(entry) != "") parts[++n] = entry
+      ver = ""
+      has_os = 0
+      os_matched = 0
+      for (i = 1; i <= n; i++) {
+        entry = trim(parts[i])
+        idx = index(entry, "=")
+        if (idx == 0) return "COMPLEX"
+        k = trim(substr(entry, 1, idx - 1))
+        v = trim(substr(entry, idx + 1))
+        if (k == "version") {
+          if (v ~ /^["\047][0-9][0-9.]*["\047]$/) {
+            ver = substr(v, 2, length(v) - 2)
+          } else {
+            return "COMPLEX"
+          }
+        } else if (k == "os") {
+          if (v ~ /^\[.*\]$/) {
+            has_os = 1
+            list_s = trim(substr(v, 2, length(v) - 2))
+            if (list_s == "") return "COMPLEX"
+            os_n = split(list_s, os_items, ",")
+            for (j = 1; j <= os_n; j++) {
+              item = trim(os_items[j])
+              if (item == "" && j == os_n) continue
+              if (item ~ /^["\047][A-Za-z0-9_-]+["\047]$/) {
+                if (target_os != "" && substr(item, 2, length(item) - 2) == target_os) {
+                  os_matched = 1
+                }
+              } else {
+                return "COMPLEX"
+              }
+            }
+          } else {
+            return "COMPLEX"
+          }
+        } else {
+          return "COMPLEX"
+        }
+      }
+      if (ver == "") return "COMPLEX"
+      if (has_os && target_os != "" && !os_matched) return "SKIP"
+      return "PIN:" ver
+    }
     /^[[:space:]]*\[/ {
       hdr = $0
       sub(/#.*$/, "", hdr)
@@ -46,10 +129,12 @@ inspect_tool_pin() {
       line = $0
       sub(/#.*$/, "", line)
       if (line ~ ("^[[:space:]]*\"?" tool "\"?[[:space:]]*=")) {
-        if (line ~ ("^[[:space:]]*\"?" tool "\"?[[:space:]]*=[[:space:]]*[\"\047][0-9][0-9.]*[\"\047][[:space:]]*$")) {
-          sub(/^[^"\047]*["\047]/, "", line)
-          sub(/["\047].*$/, "", line)
-          print "PIN:" line
+        idx = index(line, "=")
+        rhs = trim(substr(line, idx + 1))
+        if (rhs ~ /^["\047][0-9][0-9.]*["\047]$/) {
+          print "PIN:" substr(rhs, 2, length(rhs) - 2)
+        } else if (rhs ~ /^\{.*\}$/) {
+          print parse_inline_table(rhs)
         } else {
           print "COMPLEX"
         }
@@ -135,11 +220,13 @@ ${rev_envs}"
 resolve_swift_pin() {
   active_configs_high_to_low | while IFS= read -r cfg; do
     [ -n "$cfg" ] || continue
-    status=$(inspect_tool_pin "$cfg" "swift")
+    status=$(inspect_tool_pin "$cfg" "swift" "$os_suffix")
     case "$status" in
       PIN:*)
         printf '%s\n' "${status#PIN:}"
         break
+        ;;
+      SKIP)
         ;;
       COMPLEX)
         break

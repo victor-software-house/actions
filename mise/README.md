@@ -56,9 +56,9 @@ A run on the default branch saves the cache that pull requests read.
 - When `cache_key` is empty and active `mise*.lock` files exist, the action hashes those lockfiles, the active `[tools]` sections, `install`, and `MISE_DISABLE_TOOLS`.
   Edits to tasks, env, settings, comments, or `mise.dev.lock` do not bust the CI tools cache.
 - On Windows runners, mirror routing and cache-key preparation run in native PowerShell (`pwsh`) via `route-mirror.ps1` and `prepare-cache.ps1` instead of POSIX `sh`.
-- On Linux, `use-runner-swift` checks the runner's `swift --version` against the highest-precedence active Swift pin.
+- On Linux, `use-runner-swift` checks the runner's `swift --version` against the highest-precedence active Swift pin (including simple `{ version = "...", os = ["linux"] }` inline tables).
   On an exact match, the action appends `swift` to `MISE_DISABLE_TOOLS` and reuses the runner toolchain.
-  When the pinned version differs or uses a table or array form, mise installs the locked archive.
+  When the pinned version differs, targets another OS, or uses a more complex table or array form, mise installs the locked archive.
 
 ## Inputs
 
