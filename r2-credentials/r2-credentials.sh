@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Exchanges the job's OIDC token at the release mirror's POST /mbx/credentials
-# for R2 credentials scoped to this repository's prefix. It masks every value
-# of the answer and exports it for the later steps of the job.
+# for R2 credentials scoped to this repository's prefix. It masks the
+# credentials and bucket endpoints, then exports the answer for the later steps
+# of the job.
 #
 # The mirror grants read-write only to a push to the default branch and to a
 # merge group of its queue. Every other event reads.
@@ -142,7 +143,9 @@ main() {
       return 0
     fi
   done
-  for name in remote_url s3_endpoint namespace access_key_id secret_access_key session_token; do
+  # Do not mask `namespace`: it is a short public cache generation (such as `v1`),
+  # and masking it censors unrelated `v1.*` version strings in job logs.
+  for name in remote_url s3_endpoint access_key_id secret_access_key session_token; do
     value=$(field "$reply" "$name")
     if [ -n "$value" ]; then
       echo "::add-mask::$value"
