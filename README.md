@@ -8,6 +8,7 @@ Each piece lives here once, and every repository that uses it pins one commit.
 | Path | What it is | Docs |
 |:--|:--|:--|
 | `mise/` | An action that installs the locked mise tools through the release mirror, with the job's OIDC token | [mise](mise/README.md) |
+| `swift-linux/` | An action that installs modular Swift Linux toolchain components (or reuses matching runner Swift) and disables duplicate mise Swift installs | [swift-linux](swift-linux/README.md) |
 | `verify-jobs/` | An action that passes or fails a reusable workflow's one required check from the results of the jobs behind it | [verify-jobs](verify-jobs/README.md) |
 | `r2-credentials/` | An action that exchanges the job's OIDC token at the release mirror for credentials to the organization's R2 build cache | [r2-credentials](r2-credentials/README.md) |
 | `mbx-cache/` | An action that sets mbx up with the organization's remote cache, with the credentials of `r2-credentials` | [mbx-cache](mbx-cache/README.md) |
