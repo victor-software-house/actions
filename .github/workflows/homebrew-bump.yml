@@ -32,7 +32,7 @@ on:
       tag-pattern:
         description: Bash extended regular expression the tag must match; its first capture group is the version
         type: string
-        default: ^v([0-9]+\.[0-9]+\.[0-9]+)$
+        default: ^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$
       asset:
         description: The release asset's file name. A formula takes one name per line, one for each url line in its file
         type: string
@@ -164,12 +164,40 @@ jobs:
         run: |
           set -euo pipefail
           file=$FILE
-          # The newest version wins, by sort -V over the captured version.
+          # The newest version wins, by SemVer 2.0.0 precedence for X.Y.Z
+          # versions with an alphabetic prerelease identifier (prereleases sort
+          # below their stable release, and numeric prerelease identifiers
+          # compare numerically), falling back to sort -V for non-SemVer
+          # strings, numeric-only revisions like 1.2.3-1, and build metadata
+          # ties like 1.0.0+2 vs 1.0.0+1.
           # A late run of an older tag defers to the file's version on the
           # default branch and to every open bump of the same name, and writes
           # nothing.
           newer() {
-            [[ $1 != "$2" && $(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1) == "$1" ]]
+            [[ $1 != "$2" ]] || return 1
+            local cmp
+            cmp=$(jq -rn --arg a "$1" --arg b "$2" '
+              def key:
+                split("+")[0]
+                | (try capture("^(?<core>[0-9]+\\.[0-9]+\\.[0-9]+)(?:-(?<pre>[0-9A-Za-z.-]+))?$") catch null)
+                | if . == null or (.pre != null and (.pre | test("[A-Za-z]") | not)) then null else
+                    [
+                      (.core | split(".") | map(tonumber)),
+                      (if .pre == null then 1 else 0 end),
+                      (if .pre == null then [] else (.pre | split(".") | map(if test("^[0-9]+$") then [0, tonumber] else [1, .] end)) end)
+                    ]
+                  end;
+              ($a | key) as $ka | ($b | key) as $kb |
+              if $ka != null and $kb != null and $ka != $kb then (if $ka > $kb then "gt" else "le" end)
+              else "fallback"
+              end
+            ')
+            if [[ $cmp == gt ]]; then
+              return 0
+            elif [[ $cmp == le ]]; then
+              return 1
+            fi
+            [[ $(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1) == "$1" ]]
           }
           # Sets current to the file's version at the default branch's
           # tip, whatever ref the caller's run checked out.
