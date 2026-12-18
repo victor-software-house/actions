@@ -1,0 +1,103 @@
+name: Modular Swift Linux toolchain
+description: >-
+  Install declared modular Swift Linux toolchain components on Linux or reuse
+  an exact matching runner Swift installation
+author: victor-software-house
+
+inputs:
+  version:
+    description: >-
+      Swift release version to ensure (e.g. 6.4.4); empty reads the active
+      mise configuration
+    default: ""
+  components:
+    description: >-
+      Comma-separated Swift toolchain components (core plus optional format,
+      docc, static-stdlib, wasm, clangd, lsp, lldb, embedded, or all)
+    default: core
+  distro:
+    description: >-
+      Linux distribution slug matching release tags (e.g. ubuntu26.04); auto
+      reads /etc/os-release
+    default: auto
+  arch:
+    description: >-
+      Target CPU architecture (x86_64 or aarch64); auto reads uname -m
+    default: auto
+  use-runner-swift:
+    description: >-
+      Reuse the runner's preinstalled Swift when its exact version matches and
+      every requested component is present
+    default: "true"
+  toolchain-repo:
+    description: GitHub repository hosting modular Swift Linux releases
+    default: victor-software-house/swift-linux-toolchain
+  mirror-url:
+    description: >-
+      The release mirror's address for OIDC download acceleration; empty
+      downloads from GitHub
+    default: ""
+  mirror-key:
+    description: >-
+      The key in the user name of a CI job's mirror login; empty sends none
+    default: ""
+  fallback-upstream:
+    description: >-
+      Allow mise to install upstream Swift when a modular release asset is
+      absent instead of failing
+    default: "true"
+  install-dir:
+    description: >-
+      Target prefix directory for modular archives (defaults to RUNNER_TEMP
+      scoped by version, distro, and arch)
+    default: ""
+  disable-mise-swift:
+    description: >-
+      Append swift to MISE_DISABLE_TOOLS when runner or modular Swift is active
+    default: "true"
+  working_directory:
+    description: Directory containing mise configuration when version is empty
+    default: ""
+  mise_env:
+    description: Comma-separated mise environments to inspect when version is empty
+    default: ""
+
+outputs:
+  source:
+    description: Provisioning source (runner, modular, fallback, or skipped)
+    value: ${{ steps.setup.outputs.source }}
+  version:
+    description: Resolved Swift version (empty when skipped)
+    value: ${{ steps.setup.outputs.version }}
+  prefix:
+    description: Toolchain prefix containing usr/ (empty when fallback or skipped)
+    value: ${{ steps.setup.outputs.prefix }}
+  bin-dir:
+    description: Path to usr/bin added to PATH (empty when fallback or skipped)
+    value: ${{ steps.setup.outputs.bin-dir }}
+  components:
+    description: Normalized comma-separated list of installed components
+    value: ${{ steps.setup.outputs.components }}
+
+runs:
+  using: composite
+  steps:
+    - id: setup
+      shell: sh
+      env:
+        SWIFT_VERSION_INPUT: ${{ inputs.version }}
+        SWIFT_COMPONENTS: ${{ inputs.components }}
+        SWIFT_DISTRO: ${{ inputs.distro }}
+        SWIFT_ARCH: ${{ inputs.arch }}
+        USE_RUNNER_SWIFT: ${{ inputs.use-runner-swift }}
+        TOOLCHAIN_REPO: ${{ inputs.toolchain-repo }}
+        MIRROR_URL: ${{ inputs.mirror-url }}
+        MIRROR_KEY: ${{ inputs.mirror-key }}
+        FALLBACK_UPSTREAM: ${{ inputs.fallback-upstream }}
+        INSTALL_DIR: ${{ inputs.install-dir }}
+        DISABLE_MISE_SWIFT: ${{ inputs.disable-mise-swift }}
+        WORK_DIR: ${{ inputs.working_directory }}
+        INPUT_MISE_ENV: ${{ inputs.mise_env }}
+        RUNNER_OS_VAL: ${{ runner.os }}
+        RUNNER_TEMP_VAL: ${{ runner.temp }}
+      run: '"$GITHUB_ACTION_PATH/setup.sh"'

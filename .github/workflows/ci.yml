@@ -138,3 +138,30 @@ jobs:
         with:
           path: .build-cache-probe
           scope: actions-ci-probe
+
+  # Verifies modular Swift Linux installation (core + format overlay) through the
+  # release mirror using OIDC authentication, matching a different version from
+  # the runner's preinstalled Swift.
+  swift-linux:
+    if: ${{ !github.event.pull_request.draft }}
+    name: Swift Linux
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install modular Swift 6.4.4
+        id: swift
+        uses: ./swift-linux
+        with:
+          version: "6.4.4"
+          components: core,format
+          mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
+          mirror-key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
+      - name: Verify installed Swift binaries
+        run: test "${{ steps.swift.outputs.source }}" = "modular" && swift --version && swift format --version
