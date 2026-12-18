@@ -98,7 +98,7 @@ jobs:
         id: toolchain
         continue-on-error: true
         timeout-minutes: 5
-        uses: victor-software-house/actions/mise@942fd1de3ed75778f3da8e3601a9246dc0aa8673 # main, 2026-12-17
+        uses: victor-software-house/actions/mise@4ebc85e55c37defd73d29e80a97f7dc38125e8f7 # main, 2026-12-17
         env:
           RUSTUP_DOWNLOAD_TIMEOUT: "30"
           MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
@@ -113,7 +113,7 @@ jobs:
         name: Install locked toolchain (retry)
         if: steps.toolchain.outcome == 'failure'
         timeout-minutes: 5
-        uses: victor-software-house/actions/mise@942fd1de3ed75778f3da8e3601a9246dc0aa8673 # main, 2026-12-17
+        uses: victor-software-house/actions/mise@4ebc85e55c37defd73d29e80a97f7dc38125e8f7 # main, 2026-12-17
         env:
           RUSTUP_DOWNLOAD_TIMEOUT: "30"
           MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
