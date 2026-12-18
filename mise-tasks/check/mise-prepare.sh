@@ -183,7 +183,7 @@ cat >"$work/mise.ci.toml" <<'EOF'
 [tools]
 swift = { version = "6.4.2", os = ["macos"] }
 EOF
-run_case scoped_fallthrough RUNNER_OS=Linux MISE_ENV=ci,swift INSTALL_MODE=true USE_RUNNER_SWIFT=true
+run_case scoped_fallthrough RUNNER_OS=Linux MISE_ENV=swift,ci INSTALL_MODE=true USE_RUNNER_SWIFT=true
 [ "$(env_val scoped_fallthrough MISE_DISABLE_TOOLS)" = "swift" ] || { echo "FAIL case 12b: expected os=[\"macos\"] override to skip and match mise.swift.toml" >&2; exit 1; }
 rm "$work/mise.ci.toml"
 
