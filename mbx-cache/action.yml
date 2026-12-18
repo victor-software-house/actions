@@ -44,10 +44,13 @@ runs:
         ttl-minutes: ${{ inputs.ttl-minutes }}
         generation: ${{ inputs.generation }}
     # mbx reads the remote cache from the variables the credentials step
-    # exported. A job that got none builds with mbx's local store only.
-    - uses: victor-software-house/mr-boxington-action@99f81f12188bc720787496259656eb1c471a3144 # v1.8.1-vsh.2
+    # exported. A job that got none builds with mbx's local store only, and
+    # empty-volume-fallback stays off so a local fallback never writes to the
+    # GitHub Actions cache.
+    - uses: victor-software-house/mr-boxington-action@5f326fcd356701ff6f27d3ed1de82599ecbfa995 # v1.10.1-vsh.1
       with:
         backend: ${{ steps.credentials.outputs.mode != '' && 'remote' || 'local' }}
+        empty-volume-fallback: false
         mbx-repository: victor-software-house/mr-boxington
         version: ${{ inputs.version }}
         summary: off
