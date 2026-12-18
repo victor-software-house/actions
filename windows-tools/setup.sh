@@ -1,7 +1,6 @@
 #!/bin/sh
-# Provision the MinGW-w64 cross toolchain on Linux for a -windows-gnu target
-# triple and export Cargo's linker, CC_<triple>, and AR_<triple> through
-# GITHUB_ENV unless already set.
+# Install MinGW-w64 on Linux for a -windows-gnu triple.
+# Export Cargo's linker, CC_<triple>, and AR_<triple> through GITHUB_ENV.
 set -eu
 
 triple="${WIN_TRIPLE:?set WIN_TRIPLE to a target triple ending in -windows-gnu}"
@@ -89,6 +88,7 @@ if ! command -v "$cc" > /dev/null 2>&1 && [ -n "$packages" ] && command -v apt-g
       sudo apt-get install --yes --quiet --no-install-recommends "$@"
     else
       printf 'windows-tools: cannot install packages without root or sudo\n' >&2
+      exit 1
     fi
   fi
 fi
@@ -100,8 +100,8 @@ cc_var="CC_${triple_under}"
 ar_var="AR_${triple_under}"
 
 if ! command -v "$cc" > /dev/null 2>&1; then
-  printf 'windows-tools: %s not found on PATH; leaving toolchain variables unset\n' "$cc" >&2
-  exit 0
+  printf 'windows-tools: %s not found on PATH\n' "$cc" >&2
+  exit 1
 fi
 
 export_if_unset() {
