@@ -18,6 +18,7 @@ Each piece lives here once, and every repository that uses it pins one commit.
 | `publish-task-groups/` | An action that publishes each task group of a repository as a one-layer OCI artifact on GHCR when its content changed | [publish-task-groups](publish-task-groups/README.md) |
 | `macos-signing/` | Actions that load and remove the macOS signing identities | [macos-signing](macos-signing/README.md) |
 | `musl-tools/` | An action that installs a native Linux musl C compiler and exports `CC_<triple>` | [musl-tools](musl-tools/README.md) |
+| `windows-tools/` | An action that installs a Linux MinGW-w64 cross toolchain and exports Cargo linker, `CC_<triple>`, and `AR_<triple>` | [windows-tools](windows-tools/README.md) |
 | `rust-coverage/` | An action that runs `cargo-llvm-cov` workspace and PR diff coverage in Nushell and enforces floors | [rust-coverage](rust-coverage/README.md) |
 | `rust-perf/` | Actions that compile, run, and check sharded Gungraun and Valgrind Rust performance suites in Nushell | [rust-perf](rust-perf/README.md) |
 | `.github/workflows/rust-ci.yml` | A reusable workflow: Rust build, tests and checks behind one `Verify` job | [Rust CI](docs/rust-ci.md) |

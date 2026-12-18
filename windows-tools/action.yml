@@ -1,0 +1,51 @@
+name: Windows cross toolchain
+description: >-
+  Ensure a MinGW-w64 cross toolchain is available on Linux for a `-windows-gnu`
+  Rust target triple and export Cargo linker, `CC_<triple>`, and `AR_<triple>`
+  through `GITHUB_ENV` unless already set
+author: victor-software-house
+
+inputs:
+  triple:
+    description: Rust target triple ending in `-windows-gnu`, such as `x86_64-pc-windows-gnu`
+    required: true
+  cc:
+    description: C compiler and linker executable (defaults from `triple`, e.g. `x86_64-w64-mingw32-gcc`)
+    default: ""
+  ar:
+    description: Archiver executable (defaults from `triple`, e.g. `x86_64-w64-mingw32-ar`)
+    default: ""
+  packages:
+    description: >-
+      Space-separated apt packages to install when `cc` is absent (defaults from
+      `triple`, e.g. `gcc-mingw-w64-x86-64`; set `none` to skip installation)
+    default: ""
+
+outputs:
+  linker-var:
+    description: Cargo linker environment variable name derived from `triple`
+    value: ${{ steps.setup.outputs.linker-var }}
+  cc-var:
+    description: The `CC_<triple>` environment variable name derived from `triple`
+    value: ${{ steps.setup.outputs.cc-var }}
+  ar-var:
+    description: The `AR_<triple>` environment variable name derived from `triple`
+    value: ${{ steps.setup.outputs.ar-var }}
+  cc:
+    description: Effective C compiler and linker exported for `triple` (empty when skipped)
+    value: ${{ steps.setup.outputs.cc }}
+  ar:
+    description: Effective archiver exported for `triple` (empty when skipped)
+    value: ${{ steps.setup.outputs.ar }}
+
+runs:
+  using: composite
+  steps:
+    - id: setup
+      shell: sh
+      run: '"$GITHUB_ACTION_PATH/setup.sh"'
+      env:
+        WIN_TRIPLE: ${{ inputs.triple }}
+        WIN_CC: ${{ inputs.cc }}
+        WIN_AR: ${{ inputs.ar }}
+        WIN_PACKAGES: ${{ inputs.packages }}
