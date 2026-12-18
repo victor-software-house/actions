@@ -117,10 +117,10 @@ Two url lines may name the same asset, and the workflow sets the sha256 under ea
 
 ## Version order
 
-Versions compare by SemVer 2.0.0 precedence over the first capture group of `tag-pattern`.
+Versions compare by SemVer 2.0.0 precedence over the first capture group of `tag-pattern` when both are `X.Y.Z` (with an optional prerelease containing a letter).
 Prereleases such as `0.2.0-rc.1` sort after `0.1.73` and before `0.2.0`.
 Numeric prerelease identifiers compare numerically.
-Non-SemVer versions fall back to `sort -V`.
+Non-SemVer strings, numeric-only revisions such as `1.2.3-1` or `1.2-3`, and build-metadata ties fall back to `sort -V`.
 
 An open bump of the same cask or formula matches by its branch prefix `bump/<key>-` and its title prefix `<name>: bump to `.
 The key of a cask is its token, and the key of a formula is `formula-<name>`, so a cask and a formula of the same name never match each other.
