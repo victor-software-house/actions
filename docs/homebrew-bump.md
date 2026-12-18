@@ -44,7 +44,7 @@ So the bump opens and merges its pull request as the App.
 | `formula` | `""` | The formula's name; the file is `Formula/<formula>.rb` |
 | `source-repository` | required | The release's repository, as `owner/name` |
 | `tag` | required | The release tag to bump to |
-| `tag-pattern` | `^v([0-9]+\.[0-9]+\.[0-9]+)$` | A bash extended regular expression the tag must match; its first capture group is the version |
+| `tag-pattern` | `^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$` | A bash extended regular expression the tag must match; its first capture group is the version |
 | `asset` | required | The release asset's file name; a formula takes one name per line |
 | `runner` | `ubuntu-26.04` | The final runner label of the job |
 
@@ -117,11 +117,10 @@ Two url lines may name the same asset, and the workflow sets the sha256 under ea
 
 ## Version order
 
-Versions compare with `sort -V` over the first capture group of `tag-pattern`.
-It orders `vX.Y.Z` tags correctly.
-
-A caller whose versions `sort -V` orders wrongly, such as `1.2-3` against `1.2`, must dispatch them in order.
-The workflow cannot tell a newer one from an older one.
+Versions compare by SemVer 2.0.0 precedence over the first capture group of `tag-pattern`.
+Prereleases such as `0.2.0-rc.1` sort after `0.1.73` and before `0.2.0`.
+Numeric prerelease identifiers compare numerically.
+Non-SemVer versions fall back to `sort -V`.
 
 An open bump of the same cask or formula matches by its branch prefix `bump/<key>-` and its title prefix `<name>: bump to `.
 The key of a cask is its token, and the key of a formula is `formula-<name>`, so a cask and a formula of the same name never match each other.
