@@ -532,15 +532,32 @@ for comp in $components; do
   fi
   arc_path="$tmp_dir/$arc_name"
   printf 'Installing Swift %s component: %s\n' "$version" "$comp"
-  fetch_file "${toolchain_repo}/releases/download/${tag}/${arc_name}" "$arc_path"
+  rc=0
+  fetch_file "${toolchain_repo}/releases/download/${tag}/${arc_name}" "$arc_path" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "error: failed to fetch archive $arc_name (rc=$rc)" >&2
+    exit 1
+  fi
   actual_sha=$(sha256_of_file "$arc_path")
+  if [ "$actual_sha" != "$expected_sha" ] && [ -z "$base_url_override" ] && [ -n "${MIRROR_RESOLVED_TOKEN:-}" ]; then
+    echo "::warning::Mirror archive $arc_name failed SHA-256 check; retrying from GitHub" >&2
+    rc=0
+    fetch_upstream_file "${toolchain_repo}/releases/download/${tag}/${arc_name}" "$arc_path" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      echo "error: failed to fetch archive $arc_name from GitHub (rc=$rc)" >&2
+      exit 1
+    fi
+    actual_sha=$(sha256_of_file "$arc_path")
+  fi
   if [ "$actual_sha" != "$expected_sha" ]; then
     echo "error: SHA-256 mismatch for $arc_name (expected $expected_sha, got $actual_sha)" >&2
     exit 1
   fi
   zstd -dc "$arc_path" | tar -xf - -C "$install_dir"
   rm -f "$arc_path"
-  printf '%s\n' "$actual_sha" >"$install_dir/.components/$comp"
+  marker_tmp="$install_dir/.components/${comp}.tmp.$$"
+  printf '%s\n' "$actual_sha" >"$marker_tmp"
+  mv -f "$marker_tmp" "$install_dir/.components/$comp"
 done
 IFS="$old_ifs"
 
