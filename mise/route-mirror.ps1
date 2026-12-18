@@ -73,7 +73,11 @@ if (-not $mirror) {
                     -TimeoutSec 10
                 if ($reply.token) {
                     $session = [string]$reply.token
-                    $expires = [string]$reply.expires_at
+                    $expires = if ($reply.expires_at -is [datetime]) {
+                        $reply.expires_at.ToUniversalTime().ToString('o')
+                    } else {
+                        [string]$reply.expires_at
+                    }
                     break
                 }
             } catch {
