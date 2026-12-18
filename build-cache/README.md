@@ -71,8 +71,8 @@ The bucket's lifecycle rule deletes each object 7 days after upload.
 
 1. It lists HEAD and its first parents, up to `depth` commits, from the checkout.
    In a pull request HEAD is the merge commit, whose first parent is the base branch's head.
-2. It sends a `HEAD` request for each commit's archive in that order and takes the first one the bucket has.
-3. It downloads that archive and unpacks it in place of the directory.
+2. It probes `HEAD` first in one round trip, then checks remaining commits in parallel batches of `8` `HEAD` requests and picks the nearest commit that returns `200`.
+3. It downloads that archive with a stall guard and up to `3` clean stream retries, unpacking it in place of the directory.
 
 The `commit` output names the commit restored and `distance` the first parents between it and HEAD.
 A miss leaves the directory as it was and writes a notice.
@@ -81,7 +81,8 @@ Any answer but 200 or 404, such as a refused credential, fails the step.
 
 ## save
 
-It archives the directory and uploads it as the archive of `GITHUB_SHA`, unless the bucket has that archive already.
+It archives the directory and uploads it as the archive of `GITHUB_SHA` with `If-None-Match: *`, unless the bucket has that archive already.
+A `412` response from a concurrent save is treated as already saved.
 Run it only with read-write credentials, fetched after the build passed.
 An archive above 4.9 GiB, under R2's limit for one upload, is not saved, with a warning.
 
