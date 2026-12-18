@@ -397,36 +397,35 @@ mint_mirror_session() {
   return 0
 }
 
-fetch_file() {
+fetch_upstream_file() {
   rel_path="$1"
   dest="$2"
   if [ -n "$base_url_override" ]; then
     url="${base_url_override%/}/$rel_path"
-    code=$(curl -sS -L -w '%{http_code}' -o "$dest" "$url" || printf '000')
-    [ "$code" = "200" ] && return 0
-    [ "$code" = "404" ] && return 2
-    echo "error: failed to fetch $url (HTTP $code)" >&2
-    return 1
+  else
+    url="https://github.com/${rel_path}"
   fi
+  code=$(curl -sS -L --connect-timeout 10 --max-time 120 --retry 2 --retry-max-time 30 -w '%{http_code}' -o "$dest" "$url" || printf '000')
+  [ "$code" = "200" ] && return 0
+  [ "$code" = "404" ] && return 2
+  echo "error: failed to fetch $url (HTTP $code)" >&2
+  return 1
+}
 
-  if [ -n "${MIRROR_RESOLVED_TOKEN:-}" ]; then
+fetch_file() {
+  rel_path="$1"
+  dest="$2"
+  if [ -z "$base_url_override" ] && [ -n "${MIRROR_RESOLVED_TOKEN:-}" ]; then
     url="${MIRROR_RESOLVED_BASE}/${rel_path}"
     code=$(printf 'user = "%s:%s"\n' "$MIRROR_RESOLVED_USER" "$MIRROR_RESOLVED_TOKEN" |
       curl -sS -L --connect-timeout 10 --max-time 120 --retry 2 --retry-max-time 30 --config - -w '%{http_code}' -o "$dest" "$url" || printf '000')
     if [ "$code" = "200" ]; then
       return 0
-    elif [ "$code" = "404" ]; then
-      return 2
     fi
     echo "::warning::Release mirror returned HTTP $code for $rel_path; falling back to GitHub" >&2
   fi
 
-  gh_url="https://github.com/${rel_path}"
-  code=$(curl -sS -L --connect-timeout 10 --max-time 120 --retry 2 --retry-max-time 30 -w '%{http_code}' -o "$dest" "$gh_url" || printf '000')
-  [ "$code" = "200" ] && return 0
-  [ "$code" = "404" ] && return 2
-  echo "error: failed to fetch $gh_url (HTTP $code)" >&2
-  return 1
+  fetch_upstream_file "$rel_path" "$dest"
 }
 
 if [ "$runner_os" != "Linux" ]; then
@@ -497,7 +496,8 @@ fi
 
 sha_file="$tmp_dir/${stem}.sha256sums"
 rc=0
-fetch_file "${toolchain_repo}/releases/download/${tag}/${stem}.sha256sums" "$sha_file" || rc=$?
+# Fetch checksums directly from upstream GitHub (never the mirror) so archive hashes remain anchored at GitHub.
+fetch_upstream_file "${toolchain_repo}/releases/download/${tag}/${stem}.sha256sums" "$sha_file" || rc=$?
 if [ "$rc" -eq 2 ]; then
   if [ "$fallback_upstream" = "true" ]; then
     echo "::warning::Modular Swift release ${tag} (${arch}) not found; leaving upstream Swift enabled for mise"
@@ -520,15 +520,15 @@ mkdir -p "$install_dir/.components"
 old_ifs="$IFS"
 IFS=','
 for comp in $components; do
-  if [ -f "$install_dir/.components/$comp" ]; then
-    printf 'Swift component already present: %s\n' "$comp"
-    continue
-  fi
   arc_name="${stem}-${comp}.tar.zst"
   expected_sha=$(awk -v fname="$arc_name" '$2 == fname { print $1; exit }' "$sha_file")
   if [ -z "$expected_sha" ]; then
     echo "error: checksum entry for $arc_name missing in ${stem}.sha256sums" >&2
     exit 1
+  fi
+  if [ -f "$install_dir/.components/$comp" ] && [ "$(cat "$install_dir/.components/$comp" 2>/dev/null || true)" = "$expected_sha" ]; then
+    printf 'Swift component already present: %s\n' "$comp"
+    continue
   fi
   arc_path="$tmp_dir/$arc_name"
   printf 'Installing Swift %s component: %s\n' "$version" "$comp"

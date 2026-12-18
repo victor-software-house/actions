@@ -201,10 +201,16 @@ grep -qx "$install_prefix/usr/bin" "$tmp/path-modular_mise" || {
   exit 1
 }
 
-# 5. Overlaying docc into same prefix preserves existing markers and preserves MISE_DISABLE_TOOLS=rust.
-run_case modular_overlay MISE_ENV=ci,swift SWIFT_COMPONENTS=core,docc INSTALL_DIR="$install_prefix" MISE_DISABLE_TOOLS=rust >/dev/null
+# 5. Overlaying docc into same prefix preserves existing markers, replaces stale digests, and preserves MISE_DISABLE_TOOLS=rust.
+printf 'stale-digest\n' >"$install_prefix/.components/format"
+run_case modular_overlay MISE_ENV=ci,swift SWIFT_COMPONENTS=core,format,docc INSTALL_DIR="$install_prefix" MISE_DISABLE_TOOLS=rust >/dev/null
 [ -x "$install_prefix/usr/bin/docc" ] || {
   echo "FAIL case 5 docc" >&2
+  exit 1
+}
+expected_format_sha=$(awk '$2 ~ /-format\.tar\.zst$/ { print $1; exit }' "$repo_prefix/swift-6.4.4-ubuntu26.04-x86_64.sha256sums")
+[ "$(cat "$install_prefix/.components/format")" = "$expected_format_sha" ] || {
+  echo "FAIL case 5 stale format digest not refreshed" >&2
   exit 1
 }
 [ "$(env_val modular_overlay MISE_DISABLE_TOOLS)" = "rust,swift" ] || {
