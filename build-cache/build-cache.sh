@@ -62,7 +62,23 @@ s3() {
 # The HTTP status of the archive of commit $1: 200 when it exists, 404 when
 # it does not.
 archive_status() {
-  s3 --head --max-time 10 --retry 2 --output /dev/null --write-out '%{http_code}' "$(object_url "$1")" || true
+  s3 --head --max-time 10 --retry 2 --retry-all-errors --output /dev/null --write-out '%{http_code}' "$(object_url "$1")" || true
+}
+
+# Probes a batch of commits in parallel with HEAD requests and prints one
+# "<http_code> <url_effective>" line per URL.
+probe_batch() {
+  local config commit
+  config=$(printf 'user = "%s:%s"\nheader = "x-amz-security-token: %s"\n' \
+    "$AWS_ACCESS_KEY_ID" "$AWS_SECRET_ACCESS_KEY" "$AWS_SESSION_TOKEN")
+  for commit in "$@"; do
+    config="${config}"$'\n'"url = \"$(object_url "$commit")\""
+  done
+  printf '%s\n' "$config" |
+    curl --config - --aws-sigv4 "aws:amz:${MBX_REMOTE_S3_REGION:-auto}:s3" \
+      --silent --show-error --connect-timeout 5 --parallel --parallel-max 8 \
+      --head --max-time 10 --retry 2 --retry-all-errors \
+      --output /dev/null --write-out '%{http_code} %{url_effective}\n' || true
 }
 
 # The absolute directory to cache and its parent.
@@ -77,41 +93,109 @@ resolve_path() {
 }
 
 # Downloads the archive of commit $1 and unpacks it beside the directory it
-# replaces. A failure removes what it unpacked.
+# replaces. Retries the entire pipeline cleanly so mid-stream drops never
+# corrupt the tar stream; a final failure removes what it unpacked.
 fetch() {
-  rm -rf "$dir"
-  mkdir -p "$parent"
-  if ! s3 --fail --retry 2 --max-time 600 "$(object_url "$1")" | zstd -d -q | tar -xf - -C "$parent"; then
+  local attempt=1 max_attempts=3
+  while [ "$attempt" -le "$max_attempts" ]; do
     rm -rf "$dir"
-    echo "::warning::Could not download the build cache of $1, so the build starts cold"
-    return 1
-  fi
+    mkdir -p "$parent"
+    if s3 --fail --speed-limit 65536 --speed-time 30 --max-time 600 "$(object_url "$1")" | zstd -d -q | tar -xf - -C "$parent"; then
+      return 0
+    fi
+    rm -rf "$dir"
+    if [ "$attempt" -lt "$max_attempts" ]; then
+      echo "::warning::Download of the build cache of $1 failed on attempt $attempt/$max_attempts; retrying"
+      sleep $((attempt * 2))
+    fi
+    attempt=$((attempt + 1))
+  done
+  echo "::warning::Could not download the build cache of $1 after $max_attempts attempts, so the build starts cold"
+  return 1
 }
 
 restore() {
-  local commit commits status distance=0 started
+  local commit status distance=0 started index end line matched
+  local commits=() batch=() results=()
   resolve_path
-  if ! commits=$(git -C "$GITHUB_WORKSPACE" rev-list --first-parent --max-count="$CACHE_DEPTH" HEAD 2>/dev/null); then
+  if ! git -C "$GITHUB_WORKSPACE" rev-list --first-parent --max-count="$CACHE_DEPTH" HEAD >/dev/null 2>&1; then
     echo "::warning::The workspace is not a git checkout, so no build cache is restored"
     return 0
   fi
-  for commit in $commits; do
-    status=$(archive_status "$commit")
-    case "$status" in
-      200)
-        started=$(date +%s)
-        if fetch "$commit"; then
-          echo "Restored $base from $commit, $distance commits behind HEAD, in $(($(date +%s) - started)) s"
-          {
-            echo "commit=$commit"
-            echo "distance=$distance"
-          } >>"$GITHUB_OUTPUT"
-        fi
-        return 0
-        ;;
-      404) distance=$((distance + 1)) ;;
-      *) fail "the bucket answered $status for the build cache of $commit" ;;
-    esac
+  while IFS= read -r commit; do
+    if [ -n "$commit" ]; then
+      commits+=("$commit")
+    fi
+  done < <(git -C "$GITHUB_WORKSPACE" rev-list --first-parent --max-count="$CACHE_DEPTH" HEAD)
+  if [ "${#commits[@]}" -eq 0 ]; then
+    echo "::notice::No commits found to search in scope $CACHE_SCOPE, so the build starts cold"
+    return 0
+  fi
+
+  # Fast path: check HEAD (distance 0) with a single HEAD request.
+  commit="${commits[0]}"
+  status=$(archive_status "$commit")
+  case "$status" in
+    200)
+      started=$(date +%s)
+      if fetch "$commit"; then
+        echo "Restored $base from $commit, $distance commits behind HEAD, in $(($(date +%s) - started)) s"
+        {
+          echo "commit=$commit"
+          echo "distance=$distance"
+        } >>"$GITHUB_OUTPUT"
+      fi
+      return 0
+      ;;
+    404) distance=1 ;;
+    *) fail "the bucket answered ${status:-000} for the build cache of $commit" ;;
+  esac
+
+  # Probe older first-parent commits in parallel batches of 8, selecting the
+  # nearest hit in exact first-parent order.
+  index=1
+  while [ "$index" -lt "${#commits[@]}" ]; do
+    batch=()
+    end=$((index + 8))
+    if [ "$end" -gt "${#commits[@]}" ]; then
+      end="${#commits[@]}"
+    fi
+    while [ "$index" -lt "$end" ]; do
+      batch+=("${commits[$index]}")
+      index=$((index + 1))
+    done
+    results=()
+    while IFS= read -r line; do
+      if [ -n "$line" ]; then
+        results+=("$line")
+      fi
+    done < <(probe_batch "${batch[@]}")
+    for commit in "${batch[@]}"; do
+      status="000"
+      for matched in "${results[@]}"; do
+        case "$matched" in
+          *"/${commit}.tar.zst")
+            status="${matched%% *}"
+            break
+            ;;
+        esac
+      done
+      case "$status" in
+        200)
+          started=$(date +%s)
+          if fetch "$commit"; then
+            echo "Restored $base from $commit, $distance commits behind HEAD, in $(($(date +%s) - started)) s"
+            {
+              echo "commit=$commit"
+              echo "distance=$distance"
+            } >>"$GITHUB_OUTPUT"
+          fi
+          return 0
+          ;;
+        404) distance=$((distance + 1)) ;;
+        *) fail "the bucket answered ${status:-000} for the build cache of $commit" ;;
+      esac
+    done
   done
   echo "::notice::None of the $distance commits searched has a build cache in scope $CACHE_SCOPE, so the build starts cold"
 }
@@ -141,10 +225,24 @@ save() {
     echo "::warning::The archive of $base holds $((bytes / 1048576)) MiB, above what one upload takes, so no build cache is saved"
     return 0
   fi
-  s3 --fail --retry 2 --max-time 900 --upload-file "$archive" --output /dev/null "$(object_url "$GITHUB_SHA")"
+  local put_status
+  put_status=$(s3 --header "If-None-Match: *" --retry 2 --retry-all-errors \
+    --speed-limit 65536 --speed-time 30 --max-time 900 \
+    --upload-file "$archive" --output /dev/null --write-out '%{http_code}' \
+    "$(object_url "$GITHUB_SHA")" || true)
   rm -f "$archive"
-  echo "Saved $base as the build cache of $GITHUB_SHA, $((bytes / 1048576)) MiB, in $(($(date +%s) - started)) s"
-  echo "saved=true" >>"$GITHUB_OUTPUT"
+  case "$put_status" in
+    200 | 201 | 204)
+      echo "Saved $base as the build cache of $GITHUB_SHA, $((bytes / 1048576)) MiB, in $(($(date +%s) - started)) s"
+      echo "saved=true" >>"$GITHUB_OUTPUT"
+      ;;
+    412)
+      echo "::notice::The build cache of $GITHUB_SHA was saved concurrently (HTTP 412), so this upload was skipped"
+      ;;
+    *)
+      fail "the bucket answered ${put_status:-000} when saving the build cache of $GITHUB_SHA"
+      ;;
+  esac
 }
 
 main() {
