@@ -750,6 +750,7 @@ jobs:
         with:
           working-directory: ${{ inputs.working-directory }}
           backend: local
+          empty-volume-fallback: false
           mbx-repository: victor-software-house/mr-boxington
           version: 2.2.1-vsh.1
           summary: off
