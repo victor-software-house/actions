@@ -115,6 +115,15 @@ run_case env_complex RUNNER_OS=Linux MISE_ENV=ci INSTALL_MODE=true USE_RUNNER_SW
 [ -z "$(env_val env_complex MISE_DISABLE_TOOLS)" ] || { echo "FAIL case 6: table pin in mise.ci.toml must not fall back to mise.linux.toml" >&2; exit 1; }
 rm "$work/mise.ci.toml"
 
+# 6b. Inline table with extra options returns COMPLEX and blocks fallback.
+cat >"$work/mise.ci.toml" <<'EOF'
+[tools]
+swift = { version = "6.4.3", install_env = { FOO = "1" } }
+EOF
+run_case env_extra_opts RUNNER_OS=Linux MISE_ENV=ci INSTALL_MODE=true USE_RUNNER_SWIFT=true
+[ -z "$(env_val env_extra_opts MISE_DISABLE_TOOLS)" ] || { echo "FAIL case 6b: extra-option table pin must not reuse runner Swift" >&2; exit 1; }
+rm "$work/mise.ci.toml"
+
 # 7. Higher-precedence MISE_ENV string swift pin overrides mise.linux.toml.
 cat >"$work/mise.ci.toml" <<'EOF'
 [tools]
@@ -146,4 +155,36 @@ run_case explicit_disable RUNNER_OS=Linux MISE_ENV=ci INSTALL_MODE=true USE_RUNN
 hash10=$(out_val explicit_disable lock_hash)
 [ "$hash10" = "$hash1" ] || { echo "FAIL case 10: explicit MISE_DISABLE_TOOLS=swift diverged from auto-disabled runner Swift ($hash10 vs $hash1)" >&2; exit 1; }
 
-echo "✔ mise/prepare-cache.sh: all 10 cases passed"
+# 11. Scoped mise.swift.toml with os = ["linux"] reuses runner Swift when MISE_ENV=ci,swift.
+rm "$work/mise.linux.toml" "$work/mise.linux.lock"
+cat >"$work/mise.swift.toml" <<'EOF'
+[tools]
+swift = { version = "6.4.3", os = ["linux"] }
+EOF
+printf 'lock-swift-v1\n' >"$work/mise.swift.lock"
+run_case scoped_linux RUNNER_OS=Linux MISE_ENV=ci,swift INSTALL_MODE=true USE_RUNNER_SWIFT=true
+[ "$(env_val scoped_linux MISE_DISABLE_TOOLS)" = "swift" ] || { echo "FAIL case 11: expected MISE_DISABLE_TOOLS=swift for os=[\"linux\"]" >&2; exit 1; }
+[ "$(out_val scoped_linux disable_tools)" = "swift" ] || { echo "FAIL case 11: expected disable_tools output swift for os=[\"linux\"]" >&2; exit 1; }
+
+# 12. Scoped mise.swift.toml with os = ["macos"] does not reuse Linux runner Swift.
+cat >"$work/mise.swift.toml" <<'EOF'
+[tools]
+swift = { version = "6.4.3", os = ["macos"] }
+EOF
+run_case scoped_macos RUNNER_OS=Linux MISE_ENV=ci,swift INSTALL_MODE=true USE_RUNNER_SWIFT=true
+[ -z "$(env_val scoped_macos MISE_DISABLE_TOOLS)" ] || { echo "FAIL case 12: os=[\"macos\"] must not match Linux runner Swift" >&2; exit 1; }
+
+# 12b. Higher-precedence os = ["macos"] entry skips cleanly so lower-precedence Linux pin still applies.
+cat >"$work/mise.swift.toml" <<'EOF'
+[tools]
+swift = { version = "6.4.3", os = ["linux"] }
+EOF
+cat >"$work/mise.ci.toml" <<'EOF'
+[tools]
+swift = { version = "6.4.2", os = ["macos"] }
+EOF
+run_case scoped_fallthrough RUNNER_OS=Linux MISE_ENV=ci,swift INSTALL_MODE=true USE_RUNNER_SWIFT=true
+[ "$(env_val scoped_fallthrough MISE_DISABLE_TOOLS)" = "swift" ] || { echo "FAIL case 12b: expected os=[\"macos\"] override to skip and match mise.swift.toml" >&2; exit 1; }
+rm "$work/mise.ci.toml"
+
+echo "✔ mise/prepare-cache.sh: all 13 cases passed"
