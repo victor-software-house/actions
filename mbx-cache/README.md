@@ -23,8 +23,8 @@ steps:
 2. It exports `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` and the `MBX_REMOTE_*` settings for later steps.
    With `read-write` it also exports `MBX_REMOTE_TRUST_WRITES=true`.
    Otherwise mbx narrows `merge_group` runs to read-only while `GITHUB_REF_PROTECTED` is false.
-3. `victor-software-house/mr-boxington-action` runs with `summary: off` and `savings: off`.
-   With credentials it configures `backend: remote` from those variables and runs `mbx doctor`; without them it configures `backend: local`.
+3. `victor-software-house/mr-boxington-action` runs with `summary: off`, `savings: off`, and `empty-volume-fallback: false`.
+   With credentials it configures `backend: remote` from those variables and runs `mbx doctor`; without them it configures `backend: local` without falling back to the GitHub Actions cache.
 
 mbx comes from the releases of `victor-software-house/mr-boxington`.
 Its S3 backend stores each blob as a zstd frame, about a quarter of the raw size, and decompresses it while downloading.

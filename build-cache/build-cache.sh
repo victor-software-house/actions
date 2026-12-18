@@ -100,7 +100,7 @@ fetch() {
   while [ "$attempt" -le "$max_attempts" ]; do
     rm -rf "$dir"
     mkdir -p "$parent"
-    if s3 --fail --speed-limit 65536 --speed-time 30 --max-time 600 "$(object_url "$1")" | zstd -d -q | tar -xf - -C "$parent"; then
+    if s3 --fail --speed-limit 65536 --speed-time 30 --max-time 600 "$(object_url "$1")" | zstd -d -q -T0 | tar --no-same-owner -xf - -C "$parent"; then
       return 0
     fi
     rm -rf "$dir"
@@ -202,6 +202,10 @@ restore() {
 
 save() {
   local status archive bytes started
+  if [ "${MBX_REMOTE_MODE:-}" = "read-only" ]; then
+    echo "::notice::The build cache credentials are read-only, so no build cache is saved"
+    return 0
+  fi
   resolve_path
   if [ ! -d "$dir" ]; then
     echo "::notice::$base does not exist, so no build cache is saved"
@@ -218,19 +222,18 @@ save() {
   esac
   started=$(date +%s)
   archive="$RUNNER_TEMP/build-cache-$GITHUB_SHA.tar.zst"
+  trap 'rm -f "$archive"' RETURN
   tar -cf - -C "$parent" "$base" | zstd -T0 -3 -q -c >"$archive"
   bytes=$(wc -c <"$archive" | tr -d ' ')
   if [ "$bytes" -gt "$MAX_ARCHIVE_BYTES" ]; then
-    rm -f "$archive"
     echo "::warning::The archive of $base holds $((bytes / 1048576)) MiB, above what one upload takes, so no build cache is saved"
     return 0
   fi
   local put_status
-  put_status=$(s3 --header "If-None-Match: *" --retry 2 --retry-all-errors \
+  put_status=$(s3 --header "Content-Type: application/zstd" --header "If-None-Match: *" --retry 2 --retry-all-errors \
     --speed-limit 65536 --speed-time 30 --max-time 900 \
     --upload-file "$archive" --output /dev/null --write-out '%{http_code}' \
     "$(object_url "$GITHUB_SHA")" || true)
-  rm -f "$archive"
   case "$put_status" in
     200 | 201 | 204)
       echo "Saved $base as the build cache of $GITHUB_SHA, $((bytes / 1048576)) MiB, in $(($(date +%s) - started)) s"

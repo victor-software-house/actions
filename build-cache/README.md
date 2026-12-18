@@ -81,7 +81,7 @@ Any answer but 200 or 404, such as a refused credential, fails the step.
 
 ## save
 
-It archives the directory and uploads it as the archive of `GITHUB_SHA` with `If-None-Match: *`, unless the bucket has that archive already.
+It archives the directory and uploads it as the archive of `GITHUB_SHA` with `If-None-Match: *`, unless the bucket has that archive already or `MBX_REMOTE_MODE` is `read-only`.
 A `412` response from a concurrent save is treated as already saved.
 Run it only with read-write credentials, fetched after the build passed.
 An archive above 4.9 GiB, under R2's limit for one upload, is not saved, with a warning.
