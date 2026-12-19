@@ -76,8 +76,8 @@ So the bump opens and merges its pull request as the App.
    A pull request that merged meanwhile fails to close, and the run leaves it with a notice.
 7. It fetches the default branch again and reads the file's version at its tip.
    It stops with a notice when the file is already at or past this version, as when an older bump merged since step 3.
-8. It commits on `bump/<key>-<version>`, built on that tip, as `github-actions[bot]`.
-   It rewrites the `version` line, then the sha256 of each asset, checks that each changed, and pushes the branch.
+8. It rewrites the `version` line and each asset's sha256 on top of that tip, and checks that each changed.
+   It authors a GitHub-signed commit via GraphQL `createCommitOnBranch` on a short-lived staging branch, then creates or force-updates `bump/<key>-<version>` to that commit and deletes the staging branch.
    A cask has one `sha256` line.
    A formula names each asset in a `url` line that interpolates `#{version}`, and the first `sha256` line after that url, before any other url, is the asset's.
 9. It opens a pull request whose body links the release, unless the branch already has an open one.

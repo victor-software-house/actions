@@ -146,8 +146,8 @@ jobs:
           private-key: ${{ secrets.CHANGESET_VERSION_APP_PRIVATE_KEY }}
           repositories: ${{ steps.target.outputs.source-name }}
           permission-contents: read
-      # The App's token stays in the checkout's git config, which the push
-      # below needs.
+      # The App's token stays in the checkout's git config so private taps can
+      # fetch the default branch tip.
       - name: Check out the tap
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -277,9 +277,8 @@ jobs:
             exit 0
           fi
           branch="bump/${KEY}-${VERSION}"
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git switch -C "$branch" "origin/${default}"
+          base_sha=$(git rev-parse "origin/${default}")
+          git switch --detach "$base_sha"
           sed -i "s|^  version \".*\"$|  version \"${VERSION}\"|" "$file"
           grep -qxF "  version \"${VERSION}\"" "$file"
           if [[ -n $CASK ]]; then
@@ -305,13 +304,63 @@ jobs:
               grep -qF "sha256 \"${shas[$asset]}\"" "$file"
             done
           fi
-          git add "$file"
-          git commit -m "${NAME}: bump to ${VERSION}"
-          git push --force origin "$branch"
+          contents=$(base64 "$file" | tr -d '\n')
+          git checkout -- "$file"
+          # Author the commit on a short-lived staging ref via GraphQL
+          # createCommitOnBranch so GitHub signs it as the App and an open
+          # pull request on $branch is never reset to $base_sha.
+          staging_ref="homebrew-bump-staging/${KEY}-${VERSION}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          staging=""
+          cleanup_staging() {
+            if [[ -n $staging ]]; then
+              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${staging}" >/dev/null 2>&1 || true
+              staging=""
+            fi
+          }
+          trap cleanup_staging EXIT
+          gh api "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f "ref=refs/heads/${staging_ref}" \
+            -f "sha=${base_sha}" >/dev/null
+          staging=$staging_ref
+          # shellcheck disable=SC2016 # GraphQL variables stay literal in single quotes
+          commit_oid=$(gh api graphql \
+            -f query='mutation($repo: String!, $branch: String!, $head: GitObjectID!, $headline: String!, $path: String!, $contents: Base64String!) {
+              createCommitOnBranch(input: {
+                branch: { repositoryNameWithOwner: $repo, branchName: $branch },
+                expectedHeadOid: $head,
+                message: { headline: $headline },
+                fileChanges: { additions: [{ path: $path, contents: $contents }] }
+              }) {
+                commit { oid }
+              }
+            }' \
+            -f "repo=${GITHUB_REPOSITORY}" \
+            -f "branch=${staging}" \
+            -f "head=${base_sha}" \
+            -f "headline=${NAME}: bump to ${VERSION}" \
+            -f "path=${file}" \
+            -f "contents=${contents}" \
+            --jq '.data.createCommitOnBranch.commit.oid')
+          if [[ -z $commit_oid || $commit_oid == null ]]; then
+            echo "::error::createCommitOnBranch returned no commit oid"
+            exit 1
+          fi
+          if ! create_err=$(gh api "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f "ref=refs/heads/${branch}" \
+            -f "sha=${commit_oid}" 2>&1); then
+            if [[ $create_err == *"Reference already exists"* ]]; then
+              gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/heads/${branch}" \
+                -f "sha=${commit_oid}" -F force=true >/dev/null
+            else
+              echo "::error::failed to create refs/heads/${branch}: ${create_err}"
+              exit 1
+            fi
+          fi
+          cleanup_staging
           # A rerun reuses the pull request its earlier attempt opened.
           open=$(gh pr list --head "$branch" --state open --json number --jq length)
           if [[ $open -eq 0 ]]; then
-            gh pr create --head "$branch" --title "${NAME}: bump to ${VERSION}" \
+            gh pr create --base "$default" --head "$branch" --title "${NAME}: bump to ${VERSION}" \
               --body "${NAME} ${TAG}: https://github.com/${SOURCE_REPOSITORY}/releases/tag/${TAG}"
           fi
           # The ruleset's required checks run on the pull request, so the
