@@ -247,54 +247,60 @@ jobs:
         # check installs no bun.
         run: mise run --skip-tools --no-deps template:check
       # template:check left the newest tag's update in the working tree, so
-      # the files it changes are the drift.
+      # the files it changes are the drift. A runner image may lack gh, so the
+      # step calls the API through github-script.
       - name: Report drift in an issue
         if: github.event_name != 'pull_request'
+        uses: actions/github-script@d746ffe35508b1917358783b479e04febd2b8f71 # v9.0.0
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           DIRECTORY: ${{ inputs.working-directory }}
-        run: |
-          # Only the default branch's state is drift; any other ref, such as a
-          # manual run on a feature branch, leaves the issue alone. The API
-          # answers for every event, whatever its payload carries.
-          repo=$(gh api "repos/$GH_REPO" --jq '"\(.default_branch) \(.has_issues)"')
-          read -r default_branch has_issues <<<"$repo"
-          if [ "$GITHUB_REF" != "refs/heads/$default_branch" ]; then
-            echo "$GITHUB_REF is not the default branch, so no drift issue changes"
-            exit 0
-          fi
-          if [ "$has_issues" != true ]; then
-            echo "::notice::Issues are off in $GH_REPO, so drift is reported only in this run."
-            exit 0
-          fi
-          title="Template update available"
-          if [ "$DIRECTORY" != . ]; then
-            title="$title in $DIRECTORY"
-          fi
-          issue=$(gh issue list --state open --limit 500 --json number,title | jq -r --arg title "$title" '[.[] | select(.title == $title) | .number][0] // empty')
-          latest=$(sed -n 's/^_commit: //p' .copier-answers.yml)
-          current=$(git show HEAD:./.copier-answers.yml | sed -n 's/^_commit: //p')
-          changes=$(git status --short --untracked-files=all -- . ":(exclude).copier-answers.yml")
-          if [ -z "$changes" ]; then
-            if [ -n "$issue" ]; then
-              gh issue close "$issue" --comment "Template $latest leaves nothing to update in $DIRECTORY."
-            fi
-            exit 0
-          fi
-          body=$(mktemp)
-          {
-            echo "Template $latest changes these files in \`$DIRECTORY\`, which records $current:"
-            echo
-            echo '```text'
-            echo "$changes"
-            echo '```'
-            echo
-            echo "Update in \`$DIRECTORY\` with \`copier update --defaults --vcs-ref $latest\` and open a pull request."
-            echo "This issue closes when a later check on the default branch finds nothing left to update."
-          } >"$body"
-          if [ -n "$issue" ]; then
-            gh issue edit "$issue" --body-file "$body"
-          else
-            gh issue create --title "$title" --body-file "$body"
-          fi
+        with:
+          script: |
+            const { readFile } = require('node:fs/promises');
+            const { join } = require('node:path');
+            const directory = process.env.DIRECTORY;
+            const { owner, repo } = context.repo;
+            // Only the default branch's state is drift; any other ref, such as
+            // a manual run on a feature branch, leaves the issue alone. The API
+            // answers for every event, whatever its payload carries.
+            const { data: repository } = await github.rest.repos.get({ owner, repo });
+            if (context.ref !== `refs/heads/${repository.default_branch}`) {
+              core.info(`${context.ref} is not the default branch, so no drift issue changes`);
+              return;
+            }
+            if (!repository.has_issues) {
+              core.notice(`Issues are off in ${owner}/${repo}, so drift is reported only in this run.`);
+              return;
+            }
+            const git = async (...args) =>
+              (await exec.getExecOutput('git', args, { cwd: directory, silent: true })).stdout;
+            const recorded = (answers) => answers.match(/^_commit: (.*)$/m)?.[1] ?? '';
+            const latest = recorded(await readFile(join(directory, '.copier-answers.yml'), 'utf8'));
+            const current = recorded(await git('show', 'HEAD:./.copier-answers.yml'));
+            const changes = (await git('status', '--short', '--untracked-files=all', '--', '.', ':(exclude).copier-answers.yml')).trimEnd();
+            const title = directory === '.' ? 'Template update available' : `Template update available in ${directory}`;
+            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', per_page: 100 });
+            const issue_number = open.find((issue) => !issue.pull_request && issue.title === title)?.number;
+            if (changes === '') {
+              if (issue_number !== undefined) {
+                await github.rest.issues.createComment({ owner, repo, issue_number, body: `Template ${latest} leaves nothing to update in ${directory}.` });
+                await github.rest.issues.update({ owner, repo, issue_number, state: 'closed' });
+              }
+              return;
+            }
+            const body = [
+              `Template ${latest} changes these files in \`${directory}\`, which records ${current}:`,
+              '',
+              '```text',
+              changes,
+              '```',
+              '',
+              `Update in \`${directory}\` with \`copier update --defaults --vcs-ref ${latest}\` and open a pull request.`,
+              'This issue closes when a later check on the default branch finds nothing left to update.',
+              '',
+            ].join('\n');
+            if (issue_number === undefined) {
+              await github.rest.issues.create({ owner, repo, title, body });
+            } else {
+              await github.rest.issues.update({ owner, repo, issue_number, body });
+            }
