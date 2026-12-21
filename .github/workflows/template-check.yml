@@ -207,7 +207,7 @@ jobs:
           } >>"$GITHUB_OUTPUT"
       - name: Mint a token that reads the template
         id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.TEMPLATES_APP_CLIENT_ID }}
           private-key: ${{ secrets.TEMPLATES_APP_PRIVATE_KEY }}
@@ -251,7 +251,7 @@ jobs:
       # step calls the API through github-script.
       - name: Report drift in an issue
         if: github.event_name != 'pull_request'
-        uses: actions/github-script@d746ffe35508b1917358783b479e04febd2b8f71 # v9.0.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           DIRECTORY: ${{ inputs.working-directory }}
         with:
