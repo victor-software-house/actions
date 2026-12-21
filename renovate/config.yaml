@@ -202,10 +202,14 @@ packageRules:
 
   - description: >-
       The template pins the stable Rust and mbx in the block of mise.toml it
-      renders, beside rust-toolchain.toml.
+      renders, beside rust-toolchain.toml. The match is on the tool's name in
+      the file, since Renovate's own registry names another package for
+      mr-boxington. This repository writes its own Rust pins.
     matchManagers:
       - mise
-    matchPackageNames:
+    matchRepositories:
+      - "!victor-software-house/actions"
+    matchDepNames:
       - rust
       - mr-boxington
     enabled: false
