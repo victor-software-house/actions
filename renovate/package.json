@@ -2,7 +2,7 @@
   "name": "renovate-config",
   "private": true,
   "dependencies": {
-    "renovate": "44.257.9"
+    "renovate": "45.43.2"
   },
   "overrides": {
     "@yarnpkg/libzip": "3.2.1"
