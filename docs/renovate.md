@@ -84,6 +84,15 @@ Pins use `{#- renovate: ... -#}` or `# renovate: ...` annotations (`datasource=.
 GitHub Actions commit pins in `includes/pins.jinja` and npm versions in `package.json.jinja` match directly.
 A repository that needs narrower version bounds adds a local `renovate.yaml` or `renovate.json` override.
 
+A repository gets no pull request for a pin the Copier template renders:
+
+- the files the template owns whole: `.config/mise/conf.d/`, the `mise.<env>.toml` profiles, `rust-toolchain.toml`, and the `secrets.yml` and `template.yml` workflows;
+- `rust` and `mr-boxington` in `mise.toml`;
+- verctl's reusable release workflow, whose pin moves with the `ver` tool.
+
+The template's own repository turns these updates back on in its local Renovate config.
+Each other repository takes the pins with its next template update.
+
 Public runs load `renovate/public.yaml` through `RENOVATE_ADDITIONAL_CONFIG_FILE` to disable the `copier` manager without a JavaScript config file.
 Private runs pass the read-only lookup token through Renovate's built-in `RENOVATE_<HOSTTYPE>_<HOST>_TOKEN` environment variables.
 Set `packages-read: true` once the Renovate GitHub App grants `packages: read` to add `npm.pkg.github.com` and `ghcr.io` lookup tokens.

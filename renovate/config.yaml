@@ -189,6 +189,40 @@ packageRules:
       - /^@victor-software-house\//
     enabled: false
 
+  - description: >-
+      The Copier template owns these files whole. The template's own
+      repository turns their updates back on in its Renovate config, and each
+      other repository takes them with its next template update.
+    matchFileNames:
+      - "**/.config/mise/conf.d/**"
+      - "**/mise.{checks,ci,coverage,dev,hooks,publish,semver,swift}.toml"
+      - "**/rust-toolchain.toml"
+      - "**/.github/workflows/{secrets,template}.yml"
+    enabled: false
+
+  - description: >-
+      The template pins the stable Rust and mbx in the block of mise.toml it
+      renders, beside rust-toolchain.toml. The match is on the tool's name in
+      the file, since Renovate's own registry names another package for
+      mr-boxington. This repository writes its own Rust pins.
+    matchManagers:
+      - mise
+    matchRepositories:
+      - "!victor-software-house/actions"
+    matchDepNames:
+      - rust
+      - mr-boxington
+    enabled: false
+
+  - description: >-
+      The release workflow's pin moves together with the ver tool that mise
+      installs, so a template update or a hand-made change bumps both.
+    matchManagers:
+      - github-actions
+    matchPackageNames:
+      - victor-software-house/verctl
+    enabled: false
+
   - description: Refreshing flake.lock needs nix, which the ubuntu-slim runner lacks.
     matchManagers:
       - nix
