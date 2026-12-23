@@ -38,6 +38,13 @@ def assert-fails [label: string, block: closure]: nothing -> nothing {
 }
 
 def main []: nothing -> nothing {
+    # Parse-check entrypoint scripts so Nushell syntax bugs (e.g. unescaped
+    # `(` in interpolated strings) fail fast before CI executes them.
+    let cov_check = (^nu --ide-check 10 rust-coverage/coverage.nu | complete)
+    assert-eq "coverage.nu ide-check exit" $cov_check.exit_code 0
+    let cov_diags = ($cov_check.stdout | lines | where {|l| not ($l | is-empty) } | each { from json } | where type == "diagnostic")
+    assert-eq "coverage.nu ide-check diagnostics" $cov_diags []
+
     # rust-coverage: artifact-name
     assert-eq "cov artifact-name root" (cov artifact-name "." "") "lcov"
     assert-eq "cov artifact-name subdir + profiles" (cov artifact-name "./crates/cli/" "test,extra") "lcov-crates-cli-test-extra"

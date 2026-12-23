@@ -126,7 +126,7 @@ def main [] {
         let exclude_specs = (
             $generated_globs
             | where {|g| not ($g | is-empty) }
-            | each {|g| $":(exclude,glob)(strip-slashes $g)" }
+            | each {|g| $":\(exclude,glob\)(strip-slashes $g)" }
         )
         let diff_text = (^git diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ --relative -U0 $diff_base HEAD -- '*.rs' ...$exclude_specs)
         let diff_file = $"($out_dir)/pr.diff"
