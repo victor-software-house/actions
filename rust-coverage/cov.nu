@@ -218,7 +218,7 @@ export def parse-diff-coverage [
         | split row "end_of_record"
         | each {|record|
             let rec_lines = ($record | lines)
-            let sf_line = ($rec_lines | where {|line| $line | str starts-with "SF:" } | first)
+            let sf_line = ($rec_lines | where {|line| $line | str starts-with "SF:" } | get -o 0)
             if ($sf_line | is-empty) {
                 []
             } else {
