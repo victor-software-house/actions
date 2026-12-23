@@ -92,6 +92,20 @@ def main []: nothing -> nothing {
     let empty_diff = (cov parse-diff-coverage $lcov "" "/work/repo")
     assert-eq "cov empty diff defaults to 100%" $empty_diff { covered: 0, total: 0, percent: 100.0, uncovered: [] }
 
+    # Large generated hunk in diff (500k lines, absent from lcov) must stay O(hunks)
+    let huge_diff = ([
+        "diff --git a/crates/forge/src/generated.rs b/crates/forge/src/generated.rs"
+        "+++ b/crates/forge/src/generated.rs"
+        "@@ -0,0 +1,500000 @@"
+        "diff --git a/crates/core/src/lib.rs b/crates/core/src/lib.rs"
+        "+++ b/crates/core/src/lib.rs"
+        "@@ -9,0 +10,3 @@"
+    ] | str join "\n")
+    let huge_cov = (cov parse-diff-coverage $lcov $huge_diff "/work/repo")
+    assert-eq "cov huge generated hunk covered" $huge_cov.covered 2
+    assert-eq "cov huge generated hunk total" $huge_cov.total 3
+    assert-eq "cov huge generated hunk uncovered" $huge_cov.uncovered ["crates/core/src/lib.rs:11"]
+
     # rust-coverage: render-summary
     let md = (cov render-summary
         {
