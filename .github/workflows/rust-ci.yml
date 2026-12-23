@@ -851,7 +851,7 @@ jobs:
       - name: Coverage
         id: coverage
         timeout-minutes: ${{ inputs.timeout-minutes }}
-        uses: victor-software-house/actions/rust-coverage@2dbcc58b77f4f7a3b3da06bd72ff5160a6b90adf # main, 2026-12-23
+        uses: victor-software-house/actions/rust-coverage@760ea89cfd83110b0b54f22d6b795839c0ac0af6 # main, 2026-12-23
         env:
           MBX_REMOTE_MODE: read-only
         with:
