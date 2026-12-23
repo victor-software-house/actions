@@ -163,32 +163,48 @@ export def parse-diff-coverage [
     diff_text: string
     repo_root: string
 ]: nothing -> record<covered: int, total: int, percent: float, uncovered: list<string>> {
-    mut cur_file = ""
-    mut changed_keys = []
-    mut changed_files_map = {}
-
-    for line in ($diff_text | lines) {
-        if ($line | str starts-with "+++ b/") {
-            $cur_file = ($line | str substring 6..)
-        } else if ($line | str starts-with "@@ ") and (not ($cur_file | is-empty)) {
-            let parsed = ($line | parse -r '\+(?<start>[0-9]+)(?:,(?<count>[0-9]+))?')
-            if not ($parsed | is-empty) {
-                let hunk = ($parsed | first)
-                let start = ($hunk.start | into int)
-                let count = if ($hunk.count | is-empty) { 1 } else { $hunk.count | into int }
-                if $count > 0 {
-                    $changed_files_map = ($changed_files_map | upsert $cur_file true)
-                    for offset in 0..<$count {
-                        $changed_keys = ($changed_keys | append $"($cur_file):($start + $offset)")
+    # Split by file sections (`+++ b/`) so each hunk records a `{start, end}`
+    # range instead of materializing one string per changed line.
+    let nl = (char nl)
+    let hunk_rows = (
+        $"($nl)($diff_text)"
+        | split row $"($nl)+++ b/"
+        | skip 1
+        | each {|section|
+            let section_lines = ($section | lines)
+            if ($section_lines | is-empty) {
+                []
+            } else {
+                let cur_file = ($section_lines | first)
+                $section_lines
+                | skip 1
+                | where {|line| $line | str starts-with "@@ " }
+                | each {|line|
+                    let parsed = ($line | parse -r '\+(?<start>[0-9]+)(?:,(?<count>[0-9]+))?')
+                    if ($parsed | is-empty) {
+                        null
+                    } else {
+                        let hunk = ($parsed | first)
+                        let start = ($hunk.start | into int)
+                        let count = if ($hunk.count | is-empty) { 1 } else { $hunk.count | into int }
+                        if $count > 0 {
+                            { file: $cur_file, start: $start, end: ($start + $count) }
+                        } else {
+                            null
+                        }
                     }
                 }
+                | compact
             }
         }
-    }
+        | flatten
+    )
 
-    if ($changed_keys | is-empty) {
+    if ($hunk_rows | is-empty) {
         return { covered: 0, total: 0, percent: 100.0, uncovered: [] }
     }
+
+    let changed_ranges = ($hunk_rows | group-by file)
 
     let root_prefix = if ($repo_root | is-empty) {
         ""
@@ -196,44 +212,63 @@ export def parse-diff-coverage [
         $"($repo_root | str replace -r '/+$' '')/"
     }
 
-    mut sf = ""
-    mut active = false
-    mut hits_map = {}
-
-    for line in ($lcov_text | lines) {
-        if ($line | str starts-with "SF:") {
-            let raw_sf = ($line | str substring 3..)
-            $sf = if (not ($root_prefix | is-empty)) and ($raw_sf | str starts-with $root_prefix) {
-                $raw_sf | str substring ($root_prefix | str length)..
+    # Split LCOV by `end_of_record` so unchanged files are skipped in O(1).
+    let matched_da = (
+        $lcov_text
+        | split row "end_of_record"
+        | each {|record|
+            let rec_lines = ($record | lines)
+            let sf_line = ($rec_lines | where {|line| $line | str starts-with "SF:" } | first)
+            if ($sf_line | is-empty) {
+                []
             } else {
-                $raw_sf
-            }
-            $active = ($sf in $changed_files_map)
-        } else if $active and ($line | str starts-with "DA:") {
-            let parts = ($line | str substring 3.. | split row ",")
-            if ($parts | length) >= 2 {
-                let key = $"($sf):($parts | get 0)"
-                let hits = ($parts | get 1 | into int)
-                let prev = ($hits_map | get -o $key | default 0)
-                $hits_map = ($hits_map | upsert $key ($prev + $hits))
+                let raw_sf = ($sf_line | str substring 3..)
+                let sf = if (not ($root_prefix | is-empty)) and ($raw_sf | str starts-with $root_prefix) {
+                    $raw_sf | str substring ($root_prefix | str length)..
+                } else {
+                    $raw_sf
+                }
+                let ranges = ($changed_ranges | get -o $sf | default [])
+                if ($ranges | is-empty) {
+                    []
+                } else {
+                    $rec_lines
+                    | where {|line| $line | str starts-with "DA:" }
+                    | each {|line|
+                        let parts = ($line | str substring 3.. | split row ",")
+                        if ($parts | length) >= 2 {
+                            let line_num = ($parts | get 0 | into int)
+                            if ($ranges | any {|r| $line_num >= $r.start and $line_num < $r.end }) {
+                                { key: $"($sf):($line_num)", hits: ($parts | get 1 | into int) }
+                            } else {
+                                null
+                            }
+                        } else {
+                            null
+                        }
+                    }
+                    | compact
+                }
             }
         }
+        | flatten
+    )
+
+    if ($matched_da | is-empty) {
+        return { covered: 0, total: 0, percent: 100.0, uncovered: [] }
     }
 
-    mut total = 0
-    mut covered = 0
-    mut uncovered = []
-    for key in $changed_keys {
-        if ($key in $hits_map) {
-            $total += 1
-            if ($hits_map | get $key) > 0 {
-                $covered += 1
-            } else if ($uncovered | length) < 25 {
-                $uncovered = ($uncovered | append $key)
-            }
+    let per_line = (
+        $matched_da
+        | group-by key
+        | items {|key, entries|
+            { key: $key, hits: ($entries | get hits | math sum) }
         }
-    }
+    )
 
+    let total = ($per_line | length)
+    let covered = ($per_line | where hits > 0 | length)
+    let uncovered = ($per_line | where hits == 0 | get key | first 25)
     let percent = if $total > 0 {
         ($covered * 100.0) / $total
     } else {

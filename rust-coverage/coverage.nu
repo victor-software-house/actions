@@ -123,7 +123,12 @@ def main [] {
     }
 
     let diff_res = if (not ($diff_base | is-empty)) and ((^git rev-parse --verify --quiet $"($diff_base)^{commit}" | complete).exit_code == 0) {
-        let diff_text = (^git diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ --relative -U0 $diff_base HEAD -- '*.rs')
+        let exclude_specs = (
+            $generated_globs
+            | where {|g| not ($g | is-empty) }
+            | each {|g| $":(exclude,glob)(strip-slashes $g)" }
+        )
+        let diff_text = (^git diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ --relative -U0 $diff_base HEAD -- '*.rs' ...$exclude_specs)
         let diff_file = $"($out_dir)/pr.diff"
         $diff_text | save --force $diff_file
         let lcov_text = (open --raw $lcov_file)
