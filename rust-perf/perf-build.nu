@@ -13,18 +13,7 @@ def build-side [src_manifest: string, target_dir: string]: nothing -> table<name
             ^cargo bench --no-run --locked --manifest-path $src_manifest --message-format=json
         }
     )
-    $output
-    | lines
-    | where {|l| not ($l | str trim | is-empty) }
-    | each {|l| try { $l | from json } catch { null } }
-    | where {|doc|
-        $doc != null
-        and ($doc | get -o reason) == "compiler-artifact"
-        and ($doc | get -o target.kind | default []) == ["bench"]
-        and ($doc | get -o executable) != null
-    }
-    | each {|doc| { name: $doc.target.name, exe: $doc.executable } }
-    | sort-by name
+    bench-binaries $output
 }
 
 def main [] {

@@ -66,6 +66,24 @@ export def parse-shard [spec: string]: nothing -> record<index: int, total: int>
     { index: $idx, total: $total }
 }
 
+# The benchmark binaries named in cargo's JSON messages, sorted by name.
+export def bench-binaries [messages: string]: nothing -> table<name: string, exe: string> {
+    $messages
+    | lines
+    | where {|line| not ($line | str trim | is-empty) }
+    | each {|line| try { $line | from json --strict } catch { null } }
+    | where {|doc|
+        (
+            $doc != null
+            and ($doc | get -o reason) == "compiler-artifact"
+            and ($doc | get -o target.kind | default []) == ["bench"]
+            and ($doc | get -o executable) != null
+        )
+    }
+    | each {|doc| { name: $doc.target.name, exe: $doc.executable } }
+    | sort-by name
+}
+
 export def parse-bench-ids [list_output: string]: nothing -> list<string> {
     $list_output
     | lines

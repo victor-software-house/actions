@@ -127,7 +127,7 @@ jobs:
       - name: Build base and head perf binaries
         id: plan
         timeout-minutes: ${{ inputs.timeout-minutes }}
-        uses: victor-software-house/actions/rust-perf/build@5857271d8c0cfe83e063f376e1a1e4a300d9cd74 # main, 2026-12-14
+        uses: victor-software-house/actions/rust-perf/build@a1a0db2e58ebf849f557f9fb28426b4715f2320b # main, 2026-12-24
         with:
           working-directory: ${{ inputs.working-directory }}
           manifest-path: ${{ inputs.manifest-path }}
@@ -177,7 +177,7 @@ jobs:
           path: ${{ inputs.working-directory }}/target/perf/bundle
       - name: Run Valgrind shard
         timeout-minutes: ${{ inputs.timeout-minutes }}
-        uses: victor-software-house/actions/rust-perf/run@5857271d8c0cfe83e063f376e1a1e4a300d9cd74 # main, 2026-12-14
+        uses: victor-software-house/actions/rust-perf/run@a1a0db2e58ebf849f557f9fb28426b4715f2320b # main, 2026-12-24
         with:
           working-directory: ${{ inputs.working-directory }}
           shard: ${{ matrix.shard }}/${{ inputs.shards }}
@@ -209,7 +209,7 @@ jobs:
       - *install-toolchain-retry
       - name: Check bench workspace
         timeout-minutes: ${{ inputs.timeout-minutes }}
-        uses: victor-software-house/actions/rust-perf/check@5857271d8c0cfe83e063f376e1a1e4a300d9cd74 # main, 2026-12-14
+        uses: victor-software-house/actions/rust-perf/check@a1a0db2e58ebf849f557f9fb28426b4715f2320b # main, 2026-12-24
         with:
           working-directory: ${{ inputs.working-directory }}
           manifest-path: ${{ inputs.manifest-path }}

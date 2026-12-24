@@ -153,6 +153,21 @@ def main []: nothing -> nothing {
     assert-eq "perf parse-shard ok" (perf parse-shard "2/4") { index: 2, total: 4 }
     assert-fails "perf parse-shard rejects out of bounds" { perf parse-shard "5/4" }
 
+    # rust-perf: bench-binaries
+    let messages = ([
+        ({ reason: "compiler-artifact", target: { name: "parse", kind: ["bench"] }, executable: "/t/parse-1" } | to json --raw)
+        ({ reason: "compiler-artifact", target: { name: "core", kind: ["lib"] }, executable: null } | to json --raw)
+        ({ reason: "compiler-artifact", target: { name: "cli", kind: ["bin"] }, executable: "/t/cli-2" } | to json --raw)
+        ({ reason: "compiler-artifact", target: { name: "hash", kind: ["bench"] }, executable: "/t/hash-3" } | to json --raw)
+        ({ reason: "build-finished", success: true } | to json --raw)
+        ""
+        "not json"
+    ] | str join "\n")
+    assert-eq "perf bench-binaries keeps the benches cargo built" (perf bench-binaries $messages) [
+        { name: "hash", exe: "/t/hash-3" }
+        { name: "parse", exe: "/t/parse-1" }
+    ]
+
     # rust-perf: parse-bench-ids + select-shard
     let ids = (perf parse-bench-ids (["b_two: benchmark" "a_one: benchmark" "ignore me" "a_one: benchmark"] | str join "\n"))
     assert-eq "perf parse-bench-ids sorts and deduplicates" $ids ["a_one" "b_two"]
