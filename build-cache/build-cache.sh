@@ -222,7 +222,8 @@ save() {
   esac
   started=$(date +%s)
   archive="$RUNNER_TEMP/build-cache-$GITHUB_SHA.tar.zst"
-  trap 'rm -f "$archive"' RETURN
+  # Cleared as it runs, or it would run again when main returns, where archive is unset.
+  trap 'rm -f "$archive"; trap - RETURN' RETURN
   tar -cf - -C "$parent" "$base" | zstd -T0 -3 -q -c >"$archive"
   bytes=$(wc -c <"$archive" | tr -d ' ')
   if [ "$bytes" -gt "$MAX_ARCHIVE_BYTES" ]; then
