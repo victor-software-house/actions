@@ -20,7 +20,7 @@ Three composite actions that compile, run, and lint sharded Gungraun and Valgrin
 | `manifest-path` | `bench/Cargo.toml` | Path to the benchmark workspace manifest |
 | `base-ref` | `""` | Base commit or ref for base compilation; empty skips base build |
 | `shards` | `"1"` | Number of parallel Valgrind shards (`1` to `16`) |
-| `nushell-version` | `"0.117.0"` | Fallback Nushell version when `nu` is not already on `PATH` |
+| `nushell-version` | `"0.118.0"` | Fallback Nushell version when `nu` is not already on `PATH` |
 
 Outputs: `shards` (JSON array of 1-based shard numbers), `artifact-name`.
 
@@ -32,7 +32,7 @@ Outputs: `shards` (JSON array of 1-based shard numbers), `artifact-name`.
 | `shard` | `1/1` | Shard slice formatted as `i/N` |
 | `tolerance-pct` | `"0.5"` | Maximum allowed regression in instruction count (percent) |
 | `cache-sim` | `"true"` | Enable Callgrind cache simulation |
-| `nushell-version` | `"0.117.0"` | Fallback Nushell version when `nu` is not already on `PATH` |
+| `nushell-version` | `"0.118.0"` | Fallback Nushell version when `nu` is not already on `PATH` |
 
 ### `rust-perf/check`
 
@@ -41,7 +41,7 @@ Outputs: `shards` (JSON array of 1-based shard numbers), `artifact-name`.
 | `working-directory` | `.` | Directory containing the Rust workspace |
 | `manifest-path` | `bench/Cargo.toml` | Path to the benchmark workspace manifest |
 | `rustfmt-toolchain` | `""` | Optional rustfmt toolchain flag; defaults to `RUSTFMT_TOOLCHAIN` |
-| `nushell-version` | `"0.117.0"` | Fallback Nushell version when `nu` is not already on `PATH` |
+| `nushell-version` | `"0.118.0"` | Fallback Nushell version when `nu` is not already on `PATH` |
 
 ## Notes
 

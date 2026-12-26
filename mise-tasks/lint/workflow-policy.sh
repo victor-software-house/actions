@@ -31,12 +31,12 @@
 #
 # conftest reads the policy's defaults.yaml, the repository's parameters and
 # exceptions (.github/workflow-policy/config.yaml), and
-# .github/actionlint.yaml's runner labels. Each --namespace is a rule from the
+# .github/arbitre.yaml's runner labels. Each --namespace is a rule from the
 # workflow_policy answer, or one of the repository's own packages in
 # .github/workflow-policy/ that workflow_policy_namespaces lists.
 #
 # GitHub runs only the repository root's workflows. Like lint:workflows, the
-# task checks the root's workflows with the actionlint.yaml at the root. A render
+# task checks the root's workflows with the arbitre.yaml at the root. A render
 # below the root, such as cli/, reads its own .github/workflow-policy/ when it
 # keeps one, and the root's otherwise.
 #
@@ -86,7 +86,7 @@ if [ -d "$render/.github/workflow-policy" ]; then settings="$render/.github/work
 set -- -p "$policy" --data "$policy/defaults.yaml" --data "$texts"
 if [ -d "$settings" ]; then set -- "$@" -p "$settings"; fi
 if [ -f "$settings/config.yaml" ]; then set -- "$@" --data "$settings/config.yaml"; fi
-if [ -f .github/actionlint.yaml ]; then set -- "$@" --data .github/actionlint.yaml; fi
+if [ -f .github/arbitre.yaml ]; then set -- "$@" --data .github/arbitre.yaml; fi
 set -- "$@" --namespace workflow_drafts
 set -- "$@" --namespace workflow_concurrency
 set -- "$@" --namespace workflow_labels

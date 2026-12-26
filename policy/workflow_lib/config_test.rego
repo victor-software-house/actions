@@ -96,9 +96,15 @@ test_profiles_parameter_changes_the_result if {
 
 hooks_env := f.lines(replace(m.text_with_mise, "permissions:\n  contents: read\n", "permissions:\n  contents: read\nenv:\n  MISE_ENV: dev,hooks\n"))
 
+dev_env := f.lines(replace(m.text_with_mise, "permissions:\n  contents: read\n", "permissions:\n  contents: read\nenv:\n  MISE_ENV: dev\n"))
+
 test_default_exempt_covers_only_secrets_yml if {
 	count(mise(hooks_env, {}).deny) == 2
+	count(mise(dev_env, {}).deny) == 2
 	count(workflow_mise_env.deny_mise_env) == 0 with input as hooks_env
+		with data.conftest.file as {"name": "secrets.yml", "dir": ".github/workflows"}
+		with data.workflow_policy as {}
+	count(workflow_mise_env.deny_mise_env) == 0 with input as dev_env
 		with data.conftest.file as {"name": "secrets.yml", "dir": ".github/workflows"}
 		with data.workflow_policy as {}
 }
@@ -117,7 +123,7 @@ labels_deny(config) := d if {
 }
 
 test_allowed_labels_parameter_changes_the_result if {
-	labels_deny({}) == {"job changes runs on corp-runner-large, which is not a GitHub-hosted runner and .github/actionlint.yaml does not list"}
+	labels_deny({}) == {"job changes runs on corp-runner-large, which is not a GitHub-hosted runner and .github/arbitre.yaml does not list"}
 	labels_deny({"labels": {"allowed": ["corp-runner-large"]}}) == set()
 }
 

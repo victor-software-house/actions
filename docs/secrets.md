@@ -17,7 +17,7 @@ jobs:
       contents: read
       id-token: write
     with:
-      mise-version: 2026.11.15
+      mise-version: 2026.12.18
     secrets:
       RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
       RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
@@ -26,7 +26,7 @@ jobs:
 - A pull request scans only its own commits, from its base to its head.
 - A scheduled or dispatched run scans the whole history.
   The pre-push hook scans only the commits it pushes, so the full scan runs here once a day.
-- The job installs gitleaks from the caller's `mise.dev.toml`, with `MISE_ENV=dev,hooks`.
+- The job installs gitleaks from the caller's `mise.dev.toml`, with `MISE_ENV=dev` and `MISE_DEPS_AUTO=0` (keeping auto dependency providers out of `mise run`).
   The mirror secrets let the [mise action](../mise/README.md) download it through the release mirror.
 - The install sets `MISE_LOCKED=1`, so mise takes the download URL and checksum from the caller's `mise.dev.lock` and writes no lock entries.
   A gitleaks entry missing for the platform of the `runner` input fails the job instead of slowing it.

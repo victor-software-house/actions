@@ -14,8 +14,10 @@
 # covers the whole file. An entry with no reason excepts nothing, and an excepted
 # finding is reported as a warning that names the reason.
 workflow_policy:
-  # mise_env:
-  #   profiles: [ci, release]
+  mise_env:
+    exempt:
+      - file: secrets.yml
+        profiles: ["dev", "dev,hooks"]
   # labels:
   #   allowed: [corp-runner-large]
   # concurrency:

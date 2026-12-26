@@ -52,7 +52,7 @@ workflow_policy_defaults:
       - windows-11-arm
     # Ubuntu labels refused with a message that names ubuntu-26.04.
     superseded: '^ubuntu-(latest|2[0-5]\.04)(-arm)?$'
-    # Labels accepted beside the hosted ones and those .github/actionlint.yaml
+    # Labels accepted beside the hosted ones and those .github/arbitre.yaml
     # lists.
     allowed: []
   permissions:
@@ -77,7 +77,7 @@ workflow_policy_defaults:
     # they may set. The shared credential scan runs mise.dev.toml's gitleaks.
     exempt:
       - file: secrets.yml
-        profiles: ["dev,hooks"]
+        profiles: ["dev", "dev,hooks"]
   macos_signing:
     # Intel macOS runner labels banned across workflows. macos-*-xlarge
     # runners are arm64 and do not match -large$.
