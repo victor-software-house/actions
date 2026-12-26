@@ -37,7 +37,7 @@ It cancels the run a new push replaces, always or for pull request runs only.
 
 ### workflow_labels
 
-Every `runs-on` label is a standard GitHub-hosted runner, or one `.github/actionlint.yaml` lists.
+Every `runs-on` label is a standard GitHub-hosted runner, or one `.github/arbitre.yaml` lists.
 So is every `runner` or `*-runner` input to a reusable workflow.
 Ubuntu is `ubuntu-26.04` or `ubuntu-26.04-arm`.
 `ubuntu-latest` still means 24.04, so it and every older Ubuntu label are refused, and the message names `ubuntu-26.04`.
@@ -60,7 +60,7 @@ A step runs mise when it uses `jdx/mise-action`, the organization's fork or `mis
   It is `ci`, or starts with `ci,`.
 - A non-empty `with.mise_env` on a mise action step must also name an accepted profile.
 - A run script may not override it: no inline `MISE_ENV=` or `$GITHUB_ENV` assignment, no `mise -E` or `--env`, no unset.
-- `secrets.yml`, the credential scan, may set `dev,hooks`.
+- `secrets.yml`, the credential scan, may set `dev` (or legacy `dev,hooks`).
 
 ### workflow_scripts
 
@@ -152,13 +152,13 @@ sh "$policy/texts.sh" >"$texts"
 git ls-files -z ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml' |
   xargs -0 -r conftest test -p "$policy" -p .github/workflow-policy \
   --data "$policy/defaults.yaml" --data "$texts" \
-  --data .github/workflow-policy/config.yaml --data .github/actionlint.yaml \
+  --data .github/workflow-policy/config.yaml --data .github/arbitre.yaml \
   --namespace workflow_drafts --namespace workflow_pins
 ```
 
 - `--absolute-paths` keeps the path whole.
   A linked worktree's git directory is absolute, and conftest would otherwise read it as relative.
-- The run takes as data the policy's `defaults.yaml`, the workflows' text, the repository's config and its `actionlint.yaml`.
+- The run takes as data the policy's `defaults.yaml`, the workflows' text, the repository's config and its `arbitre.yaml`.
 
 ### Workflow text
 

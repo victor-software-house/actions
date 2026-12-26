@@ -19,7 +19,7 @@ inputs:
     default: "1"
   nushell-version:
     description: Fallback Nushell version when nu is not already on PATH
-    default: "0.117.0"
+    default: "0.118.0"
 
 outputs:
   shards:

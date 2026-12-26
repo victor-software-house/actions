@@ -1,6 +1,6 @@
 #!/bin/sh
 #MISE description="GitHub Actions workflow lint"
-#MISE tools = { arbitre = "3.0.0", "aqua:koalaman/shellcheck" = "0.11.0" }
+#MISE tools = { arbitre = "3.1.0", "aqua:koalaman/shellcheck" = "0.11.0" }
 # arbitre runs shellcheck on every run: script, from the search path. The
 # task pins it, so each machine and CI check the scripts with the same version.
 # GitHub runs only the workflows at the repository root.

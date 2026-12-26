@@ -16,7 +16,7 @@ It writes a Markdown table to `GITHUB_STEP_SUMMARY` and enforces line, region, a
 | `generated-paths` | `"[]"` | JSON array of glob patterns excluded from coverage reports |
 | `test-profiles` | `""` | Comma-separated mise test profiles appended to `artifact-name` |
 | `rust-nightly` | `""` | Nightly toolchain name when `doctests` is `"true"` (defaults to `RUST_NIGHTLY`) |
-| `nushell-version` | `"0.117.0"` | Fallback Nushell version when `nu` is not already on `PATH` |
+| `nushell-version` | `"0.118.0"` | Fallback Nushell version when `nu` is not already on `PATH` |
 
 ## Outputs
 

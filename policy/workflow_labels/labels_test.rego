@@ -12,14 +12,14 @@ denied(input_lines, listed) := result if {
 test_valid_workflow_passes if count(denied(f.lines(f.workflow), f.labels)) == 0
 
 test_unlisted_runs_on_fails if {
-	denied(f.edited("    runs-on: nscloud-ubuntu-24.04-amd64-2x4", "    runs-on: nscloud-ubuntu-24.04-amd64-2x8"), f.labels) == {"job build runs on nscloud-ubuntu-24.04-amd64-2x8, which is not a GitHub-hosted runner and .github/actionlint.yaml does not list"}
+	denied(f.edited("    runs-on: nscloud-ubuntu-24.04-amd64-2x4", "    runs-on: nscloud-ubuntu-24.04-amd64-2x8"), f.labels) == {"job build runs on nscloud-ubuntu-24.04-amd64-2x8, which is not a GitHub-hosted runner and .github/arbitre.yaml does not list"}
 }
 
 test_unlisted_runner_input_fails if {
-	denied(f.edited(`'["nscloud-ubuntu-24.04-amd64-4x8"]'`, `'["nscloud-ubuntu-24.04-amd64-8x16"]'`), f.labels) == {"job verify runs on nscloud-ubuntu-24.04-amd64-8x16, which is not a GitHub-hosted runner and .github/actionlint.yaml does not list"}
+	denied(f.edited(`'["nscloud-ubuntu-24.04-amd64-4x8"]'`, `'["nscloud-ubuntu-24.04-amd64-8x16"]'`), f.labels) == {"job verify runs on nscloud-ubuntu-24.04-amd64-8x16, which is not a GitHub-hosted runner and .github/arbitre.yaml does not list"}
 }
 
-# A public repository's actionlint.yaml is {}: only hosted runners pass.
+# A public repository's arbitre.yaml is {}: only hosted runners pass.
 test_hosted_runner_needs_no_listing if {
 	count(denied(f.edited("    runs-on: ubuntu-26.04", "    runs-on: macos-latest"), {})) == 3
 	denied(f.edited("    runs-on: ubuntu-26.04", "    runs-on: macos-latest"), f.labels) == set()
@@ -40,13 +40,13 @@ test_superseded_ubuntu_fails if {
 
 # A larger hosted runner bills even on a public repository.
 test_larger_hosted_runner_fails if {
-	denied(f.edited("    runs-on: ubuntu-26.04", "    runs-on: ubuntu-latest-8-cores"), f.labels) == {"job changes runs on ubuntu-latest-8-cores, which is not a GitHub-hosted runner and .github/actionlint.yaml does not list"}
+	denied(f.edited("    runs-on: ubuntu-26.04", "    runs-on: ubuntu-latest-8-cores"), f.labels) == {"job changes runs on ubuntu-latest-8-cores, which is not a GitHub-hosted runner and .github/arbitre.yaml does not list"}
 }
 
 test_expression_is_not_checked if count(denied(f.edited("    runs-on: ubuntu-26.04", "    runs-on: ${{ matrix.os }}"), f.labels)) == 0
 
 test_runs_on_object_labels_are_checked if {
-	denied(f.edited("    runs-on: nscloud-ubuntu-24.04-amd64-2x4", "    runs-on:\n      group: builders\n      labels: [nscloud-ubuntu-24.04-amd64-2x8]"), f.labels) == {"job build runs on nscloud-ubuntu-24.04-amd64-2x8, which is not a GitHub-hosted runner and .github/actionlint.yaml does not list"}
+	denied(f.edited("    runs-on: nscloud-ubuntu-24.04-amd64-2x4", "    runs-on:\n      group: builders\n      labels: [nscloud-ubuntu-24.04-amd64-2x8]"), f.labels) == {"job build runs on nscloud-ubuntu-24.04-amd64-2x8, which is not a GitHub-hosted runner and .github/arbitre.yaml does not list"}
 	count(denied(f.edited("    runs-on: nscloud-ubuntu-24.04-amd64-2x4", "    runs-on:\n      group: builders"), f.labels)) == 0
 }
 
