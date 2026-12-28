@@ -22,6 +22,22 @@ function Test-MiseVersion {
     return ($Version -match $script:MiseCalVerRegex)
 }
 
+function Find-MinVersionInDir {
+    param([string]$Dir)
+    foreach ($cfg in @("$Dir/mise.toml", "$Dir/.config/mise/config.toml")) {
+        $found = Get-MinVersion -FilePath $cfg
+        if ($found) { return $found }
+    }
+    $confDir = Join-Path $Dir '.config/mise/conf.d'
+    if (Test-Path -LiteralPath $confDir -PathType Container) {
+        foreach ($f in (Get-ChildItem -LiteralPath $confDir -Filter '*.toml' -File | Sort-Object Name)) {
+            $found = Get-MinVersion -FilePath $f.FullName
+            if ($found) { return $found }
+        }
+    }
+    return ''
+}
+
 function Resolve-MiseVersion {
     param(
         [string]$ExplicitVersion = '',
@@ -31,14 +47,14 @@ function Resolve-MiseVersion {
 
     $resolved = $ExplicitVersion
     if (-not $resolved) {
-        foreach ($cfg in @("$WorkDir/mise.toml", "$WorkDir/.config/mise/config.toml", './mise.toml', './.config/mise/config.toml')) {
-            $resolved = Get-MinVersion -FilePath $cfg
-            if ($resolved) { break }
-        }
+        $resolved = Find-MinVersionInDir -Dir $WorkDir
+    }
+    if (-not $resolved -and $WorkDir -ne '.') {
+        $resolved = Find-MinVersionInDir -Dir '.'
     }
 
     if (-not $resolved) {
-        Write-Error "No mise version input was provided and no top-level min_version was found in mise.toml (checked $WorkDir and repository root)"
+        Write-Error "No mise version input was provided and no top-level min_version was found in mise.toml or .config/mise/conf.d/*.toml (checked $WorkDir and repository root)"
         exit 1
     }
 

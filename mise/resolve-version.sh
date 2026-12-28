@@ -40,7 +40,30 @@ validate_mise_version() {
   printf '%s\n' "$1" | grep -Eq "$MISE_CALVER_REGEX"
 }
 
-# Resolve the mise version from $1 (explicit override) or mise.toml under
+# Search mise.toml, .config/mise/config.toml, and .config/mise/conf.d/*.toml
+# inside $1 for the first top-level min_version.
+find_min_version_in_dir() {
+  dir="$1"
+  for cfg in "$dir/mise.toml" "$dir/.config/mise/config.toml"; do
+    found=$(read_min_version "$cfg")
+    if [ -n "$found" ]; then
+      printf '%s\n' "$found"
+      return 0
+    fi
+  done
+  if [ -d "$dir/.config/mise/conf.d" ]; then
+    for cfg in "$dir/.config/mise/conf.d"/*.toml; do
+      [ -f "$cfg" ] || continue
+      found=$(read_min_version "$cfg")
+      if [ -n "$found" ]; then
+        printf '%s\n' "$found"
+        return 0
+      fi
+    done
+  fi
+}
+
+# Resolve the mise version from $1 (explicit override) or mise config under
 # $2 (working directory, falling back to repository root). Prints the version
 # on stdout or writes a ::error:: diagnostic to stderr and returns 1.
 resolve_mise_version() {
@@ -50,21 +73,14 @@ resolve_mise_version() {
 
   resolved="$explicit"
   if [ -z "$resolved" ]; then
-    for cfg in \
-      "$work_dir/mise.toml" \
-      "$work_dir/.config/mise/config.toml" \
-      "./mise.toml" \
-      "./.config/mise/config.toml"
-    do
-      resolved=$(read_min_version "$cfg")
-      if [ -n "$resolved" ]; then
-        break
-      fi
-    done
+    resolved=$(find_min_version_in_dir "$work_dir")
+  fi
+  if [ -z "$resolved" ] && [ "$work_dir" != "." ]; then
+    resolved=$(find_min_version_in_dir ".")
   fi
 
   if [ -z "$resolved" ]; then
-    printf '::error::No mise version input was provided and no top-level min_version was found in mise.toml (checked %s and repository root)\n' "$work_dir" >&2
+    printf '::error::No mise version input was provided and no top-level min_version was found in mise.toml or .config/mise/conf.d/*.toml (checked %s and repository root)\n' "$work_dir" >&2
     return 1
   fi
 
