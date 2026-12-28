@@ -35,13 +35,13 @@ conftest = "0.71.1"
 # check:rust-actions runs the Nushell unit tests for rust-coverage and rust-perf.
 nushell = "0.118.0"
 
-# mise-tasks/ contains this repository's task fragments and file tasks.
-# An includes list replaces the default task dirs, so mise-tasks comes first.
+# .mise-tasks/ contains this repository's task fragments and file tasks.
+# An includes list replaces the default task dirs, so .mise-tasks comes first.
 # Add pinned git:: catalogs after it.
 [task_config]
 includes = [
-  # Pinned git:: catalogs follow mise-tasks.
-  "mise-tasks",
+  # Pinned git:: catalogs follow .mise-tasks.
+  ".mise-tasks",
   # template:check, template:off, and template:on, from this checkout.
   "tasks/template-catalog",
 ]

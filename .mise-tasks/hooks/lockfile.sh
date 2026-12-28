@@ -95,10 +95,10 @@ mkdir "$scratch/config" "$scratch/seen" || {
 }
 
 # inputs runs git with the given arguments on the files a lock depends on.
-# Those are the mise configs and locks, .miserc.toml, and mise-tasks/, whose
-# task tools the locks record.
+# Those are the mise configs and locks, .miserc.toml, and native task
+# directories, whose task tools the locks record.
 inputs() {
-  git "$@" -- mise.toml 'mise.*.toml' mise.lock 'mise.*.lock' .miserc.toml mise-tasks
+  git "$@" -- mise.toml 'mise.*.toml' mise.lock 'mise.*.lock' .miserc.toml mise-tasks .mise-tasks mise/tasks .mise/tasks .config/mise/tasks
 }
 
 # check takes a directory and locks each committed profile of the tree there.

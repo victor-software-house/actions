@@ -266,3 +266,40 @@ test_denies_stuttering_script_filename if {
 	}
 	count(good) == 0
 }
+
+test_supports_hidden_and_config_native_task_dirs if {
+	bad_toml := deny with input as [
+		{
+			"path": ".mise-tasks/check.toml",
+			"contents": {"check:bad": {"run": "echo ok", "tools": {"jq": "1.8.2"}}},
+		},
+		{
+			"path": ".config/mise/tasks/test.toml",
+			"contents": {
+				"wrap": {"run": "sh .mise-tasks/check/run.sh"},
+				"wrap_cfg": {"run": "bash .config/mise/tasks/check/run.sh"},
+				"wrap_nested": {"run": "sh .mise-tasks/sub/.mise-tasks/run.sh"},
+			},
+		},
+	]
+		with data.mise_scripts as {}
+	bad_toml == {
+		".mise-tasks/check.toml task \"check:bad\" declares tools inside mise-tasks/; move tools to mise.toml or mise.<env>.toml to avoid duplicate lock entries",
+		".config/mise/tasks/test.toml task \"wrap\" invokes .mise-tasks/check/run.sh via shell or path; move the script to its namespace path under mise-tasks/ or call it with run = [{ task = \"...\" }]",
+		".config/mise/tasks/test.toml task \"wrap_cfg\" invokes .config/mise/tasks/check/run.sh via shell or path; move the script to its namespace path under mise-tasks/ or call it with run = [{ task = \"...\" }]",
+		".config/mise/tasks/test.toml task \"wrap_nested\" invokes .mise-tasks/sub/.mise-tasks/run.sh via shell or path; move the script to its namespace path under mise-tasks/ or call it with run = [{ task = \"...\" }]",
+	}
+
+	good_lib := deny with input as [{
+		"path": ".mise-tasks/check.toml",
+		"contents": {
+			"helper_dot": {"run": "sh .mise-tasks/lib/helper.sh"},
+			"helper_cfg": {"run": "sh .config/mise/tasks/lib/helper.sh"},
+		},
+	}]
+		with data.mise_scripts as {
+			".mise-tasks/check/nu/_default.nu": "#!/usr/bin/env nu\nlet x = 1\nprint $x\n",
+			".config/mise/tasks/test/smoke.sh": "#!/bin/sh\nset -eu\necho ok\n",
+		}
+	count(good_lib) == 0
+}

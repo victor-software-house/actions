@@ -76,6 +76,7 @@ jobs:
         deny.toml
         knip.jsonc
         lefthook.yml
+        .mise-tasks/**
         mise-tasks/**
         mise.ci.toml
         mise.dev.toml
