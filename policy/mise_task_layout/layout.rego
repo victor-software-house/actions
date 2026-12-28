@@ -60,9 +60,9 @@ basename(path) := parts[count(parts) - 1] if {
 
 is_conf_d(path) if regex.match(`(?:^|/)(?:\.config/mise|\.mise|mise)/conf\.d/[^/]+\.toml$`, norm_path(path))
 
-match_dir_suffix(p, prefix) := p if startswith(p, prefix)
-
-match_dir_suffix(p, prefix) := substring(p, idx + 1, (count(p) - idx) - 1) if {
+match_dir_suffix(p, prefix) := p if {
+	startswith(p, prefix)
+} else := substring(p, idx + 1, (count(p) - idx) - 1) if {
 	needle := concat("", ["/", prefix])
 	idx := indexof(p, needle)
 	idx >= 0
