@@ -37,7 +37,7 @@ It composes `verify` from the tasks it runs, beside its own `check:features` and
 | `doc` | `cargo +$RUST_NIGHTLY doc --no-deps --all-features --locked`, with `RUSTDOCFLAGS="--cfg docsrs -D warnings"` |
 | `check:docs` | The docs standard below, for a repository that publishes |
 | `update:own` | `cargo update` of the locked crates that `CARGO_TRUSTED_OWNERS` publish, past the publish-age cooldown; see below |
-| `check:versions` | Fails when a manifest version changed outside a Version PR |
+| `check:versions` | `mise run ver check fragments served versions`: validates changeset fragments, served files, and manifest versions |
 | `check:registry` | `mise run ver check registry`: each crate's crates.io state, and the release freeze |
 | `semver` | `mise run ver semver`, at the release type the pending fragments allow |
 | `check:toolchain`, `deny`, `deny:advisories`, `deps` | As in ctl-core's catalog |
@@ -97,7 +97,7 @@ Run it by hand.
 
 ### check:versions, check:registry and semver
 
-- `check:versions` and `check:registry` pass with a notice when the repository has no `.ctl/ver.yaml` and `VERCTL_CONFIG` is unset.
+- `check:versions` passes with a notice when the repository has no `.config/ver.{toml,yaml,yml,jsonc,json}` or `.ctl/ver.yaml` and `VERCTL_CONFIG` is unset; `check:registry` passes with a notice when `.ctl/ver.yaml` is absent and `VERCTL_CONFIG` is unset.
 - They fail when `VERCTL_CONFIG` names no file.
 - `check:registry` needs verctl 0.8.6-rc.4 or later.
   On a pull request or a merge group it reads the release workflow's runs and the pull request's labels with `GITHUB_TOKEN`, so the caller grants `actions: read` and `pull-requests: read`.

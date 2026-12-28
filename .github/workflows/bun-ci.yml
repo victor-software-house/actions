@@ -173,7 +173,7 @@ jobs:
           SCOPE: ${{ needs.changes.outputs.scope }}
         run: |
           candidates=(lint:md lint:typos lint:prose specs)
-          if [ "$SCOPE" = version ]; then
+          if [ "$SCOPE" = version ] || [ "$SCOPE" = docs ]; then
             candidates+=(check:versions)
           fi
           tasks=()

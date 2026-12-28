@@ -417,9 +417,14 @@ jobs:
         shell: bash
         env:
           MISE_DISABLE_TOOLS: rust
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
+          candidates=(lint:md lint:typos lint:prose specs)
+          if [ "${{ github.event_name }}" = pull_request ] || [ "${{ github.event_name }}" = merge_group ]; then
+            candidates+=(check:versions)
+          fi
           tasks=()
-          for task in lint:md lint:typos lint:prose specs; do
+          for task in "${candidates[@]}"; do
             if mise tasks info "$task" >/dev/null 2>&1; then
               tasks+=("$task")
             fi
