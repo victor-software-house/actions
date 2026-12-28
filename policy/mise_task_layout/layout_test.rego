@@ -282,7 +282,11 @@ test_supports_hidden_and_config_native_task_dirs if {
 		},
 	]
 		with data.mise_scripts as {}
-	count(bad_toml) == 3
+	bad_toml == {
+		".mise-tasks/check.toml task \"check:bad\" declares tools inside mise-tasks/; move tools to mise.toml or mise.<env>.toml to avoid duplicate lock entries",
+		".config/mise/tasks/test.toml task \"wrap\" invokes .mise-tasks/check/run.sh via shell or path; move the script to its namespace path under mise-tasks/ or call it with run = [{ task = \"...\" }]",
+		".config/mise/tasks/test.toml task \"wrap_cfg\" invokes .config/mise/tasks/check/run.sh via shell or path; move the script to its namespace path under mise-tasks/ or call it with run = [{ task = \"...\" }]",
+	}
 
 	good_lib := deny with input as [{
 		"path": ".mise-tasks/check.toml",

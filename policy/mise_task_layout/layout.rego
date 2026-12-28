@@ -27,13 +27,21 @@ import future.keywords.or
 
 flat_prefixes := ["lint-", "hooks-", "specs-", "template-"]
 
+native_task_dirs := [
+	".config/mise/tasks",
+	".mise-tasks",
+	".mise/tasks",
+	"mise-tasks",
+	"mise/tasks",
+]
+
 nested_mise_pattern := `(?:^|[\s;|&(^\x60'"{])mise(?:\s+-[A-Za-z]+(?:\s+\S+)?|\s+--\S+(?:\s+\S+)?)*\s+(?:run|r|x|exec)(?:\s|$)`
 
 chain_pattern := `(?:^|[^&])&&(?:[^&]|$)`
 
-mise_task_interp_pattern := `(?:^|[\s;|&(\x60'"{])(?:(?:bash|zsh|dash|ash|sh|bun|node|deno|python3?|nu|ruby)(?:\s+-[A-Za-z]+)*\s+|uv\s+run(?:\s+--?\S+)*\s+)["']?(?:[^\s"'\x60;|&()]*/)?((?:\.?mise-tasks|\.?mise/tasks|\.config/mise/tasks)/[^\s"'\x60;|&()]+\.[A-Za-z0-9]+)(?:[\s"'\x60;|&()]|$)`
+mise_task_interp_pattern := `(?:^|[\s;|&(\x60'"{])(?:(?:bash|zsh|dash|ash|sh|bun|node|deno|python3?|nu|ruby)(?:\s+-[A-Za-z]+)*\s+|uv\s+run(?:\s+--?\S+)*\s+)["']?([^\s"'\x60;|&()]+\.[A-Za-z0-9]+)(?:[\s"'\x60;|&()]|$)`
 
-mise_task_direct_pattern := `(?:^|[;|&(\x60{]\s*)(?:(?:env\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*)?["']?(?:[^\s"'\x60;|&()]*/)?((?:\.?mise-tasks|\.?mise/tasks|\.config/mise/tasks)/[^\s"'\x60;|&()]+\.[A-Za-z0-9]+)(?:[\s"'\x60;|&()]|$)`
+mise_task_direct_pattern := `(?:^|[;|&(\x60{]\s*)(?:(?:env\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*)?["']?([^\s"'\x60;|&()]+\.[A-Za-z0-9]+)(?:[\s"'\x60;|&()]|$)`
 
 script_file_interp_pattern := `^\s*(?:env\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:(?:bash|zsh|dash|ash|sh|nu|python3?|ruby)(?:\s+-[A-Za-z]+)*\s+|uv\s+run(?:\s+--?\S+)*\s+)["']?([^\s"'\x60;|&()]+\.(?:sh|bash|zsh|nu|py|rb))["']?(?:\s|$)`
 
@@ -52,7 +60,33 @@ basename(path) := parts[count(parts) - 1] if {
 
 is_conf_d(path) if regex.match(`(?:^|/)(?:\.config/mise|\.mise|mise)/conf\.d/[^/]+\.toml$`, norm_path(path))
 
-is_task_toml(path) if regex.match(`(?:^|/)(?:\.?mise-tasks|\.?mise/tasks|\.config/mise/tasks)/.+\.toml$`, norm_path(path))
+match_dir_suffix(p, prefix) := p if startswith(p, prefix)
+
+match_dir_suffix(p, prefix) := substring(p, idx + 1, (count(p) - idx) - 1) if {
+	needle := concat("", ["/", prefix])
+	idx := indexof(p, needle)
+	idx >= 0
+}
+
+# Canonical `<native-task-dir>/<rest>` suffix for a path token, picking the
+# longest match so `.config/mise/tasks/...` never truncates to `mise/tasks/...`.
+task_dir_suffix(raw) := longest if {
+	p := norm_path(raw)
+	matches := {suffix |
+		some dir in native_task_dirs
+		prefix := concat("", [dir, "/"])
+		suffix := match_dir_suffix(p, prefix)
+	}
+	count(matches) > 0
+	max_len := max([count(s) | some s in matches])
+	some longest in matches
+	count(longest) == max_len
+}
+
+is_task_toml(path) if {
+	endswith(norm_path(path), ".toml")
+	task_dir_suffix(path)
+}
 
 is_root_mise(path) if {
 	not is_conf_d(path)
@@ -120,14 +154,17 @@ script_has_nested_mise(text) if {
 	regex.match(nested_mise_pattern, strip_quotes(line))
 }
 
-is_task_lib(target) if regex.match(`^(?:\.?mise-tasks|\.?mise/tasks|\.config/mise/tasks)/lib/`, target)
+is_task_lib(target) if {
+	some dir in native_task_dirs
+	startswith(target, concat("", [dir, "/lib/"]))
+}
 
-is_in_task_dir(target) if regex.match(`(?:^|/)(?:\.?mise-tasks|\.?mise/tasks|\.config/mise/tasks)/`, target)
+is_in_task_dir(target) if task_dir_suffix(target)
 
 wrapped_mise_task_targets(cmd) := {target |
 	some pattern in [mise_task_interp_pattern, mise_task_direct_pattern]
 	some match in regex.find_all_string_submatch_n(pattern, cmd, -1)
-	target := match[1]
+	target := task_dir_suffix(match[1])
 	not is_task_lib(target)
 }
 
