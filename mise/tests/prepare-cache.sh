@@ -1,5 +1,5 @@
 #!/bin/sh
-#MISE description="Test mise/prepare-cache.sh lock-hash and runner Swift reuse rules"
+# Unit tests for mise/prepare-cache.sh lock-hash and runner Swift reuse rules.
 set -eu
 
 repo_root=$(pwd)

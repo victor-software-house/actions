@@ -1,5 +1,5 @@
 #!/bin/sh
-#MISE description="Test mise/resolve-version.sh extraction, fallback, and CalVer validation"
+# Unit tests for mise/resolve-version.sh extraction, fallback, and CalVer validation.
 set -eu
 
 repo_root=$(pwd)

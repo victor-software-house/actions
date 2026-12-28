@@ -1,0 +1,13 @@
+#:schema https://mise.jdx.dev/schema/mise-task.json
+
+["test:mise"]
+description = "Run mise action shell unit tests"
+depends = ["test:mise:prepare", "test:mise:version"]
+
+["test:mise:prepare"]
+description = "Test mise/prepare-cache.sh lock-hash and runner Swift reuse rules"
+file = "mise/tests/prepare-cache.sh"
+
+["test:mise:version"]
+description = "Test mise/resolve-version.sh extraction, fallback, and CalVer validation"
+file = "mise/tests/resolve-version.sh"
