@@ -1,23 +1,25 @@
 # Structural layout rules for mise configs and tasks.
 # Run with `conftest test --combine --namespace mise_task_layout` over tracked
 # mise TOML files (`mise.toml`, `mise.*.toml`, `.config/mise/conf.d/*.toml`,
-# and `mise-tasks/**/*.toml`) with `--data` from `policy/mise-scripts.sh`.
+# and `<task-dir>/**/*.toml` across native mise task directories: `mise-tasks`,
+# `.mise-tasks`, `mise/tasks`, `.mise/tasks`, `.config/mise/tasks`) with
+# `--data` from `policy/mise-scripts.sh`.
 #
 # Eleven rules hold for every repository:
-# 1. No executable script in mise-tasks/ with zero or one command line.
+# 1. No executable script in a task dir with zero or one command line.
 # 2. No multi-line inline shell script or shebang inside a TOML `run` string.
 # 3. No `&&` chains inside a TOML `run` string.
 # 4. No nested `mise run`, `mise x`, or `mise exec` calls inside TOML tasks or
-#    executable mise-tasks/ scripts (use `depends`, `run = [{ task = "..." }]`,
+#    executable task scripts (use `depends`, `run = [{ task = "..." }]`,
 #    or direct tool calls; mark explicit fixture probes `# allow-nested-mise`).
 # 5. No flat prefixed conf.d files such as `lint-*.toml`.
-# 6. No `tools` declarations in mise-tasks/ files or env-scoped conf.d/*.<env>.toml.
-# 7. No TOML task invoking a mise-tasks/ file script through a shell or path.
+# 6. No `tools` declarations in task-dir files or env-scoped conf.d/*.<env>.toml.
+# 7. No TOML task invoking a task-dir file script through a shell or path.
 # 8. No deprecated Tera arg()/option()/flag() macros in TOML run strings.
 # 9. No inline MISE_ENV= assignments inside TOML run strings.
 # 10. No TOML `run` string invoking a script file through a shell, interpreter,
 #     or direct path; set `file = "<path>"` on the task instead.
-# 11. No executable script in mise-tasks/ whose filename repeats its extension
+# 11. No executable script in a task dir whose filename repeats its extension
 #     (such as `nu.nu`); move it to `<ext>/_default.<ext>` for the same task name.
 package mise_task_layout
 
@@ -29,9 +31,9 @@ nested_mise_pattern := `(?:^|[\s;|&(^\x60'"{])mise(?:\s+-[A-Za-z]+(?:\s+\S+)?|\s
 
 chain_pattern := `(?:^|[^&])&&(?:[^&]|$)`
 
-mise_task_interp_pattern := `(?:^|[\s;|&(\x60'"{])(?:(?:bash|zsh|dash|ash|sh|bun|node|deno|python3?|nu|ruby)(?:\s+-[A-Za-z]+)*\s+|uv\s+run(?:\s+--?\S+)*\s+)["']?(?:[^\s"'\x60;|&()]*/)?(mise-tasks/[^\s"'\x60;|&()]+\.[A-Za-z0-9]+)(?:[\s"'\x60;|&()]|$)`
+mise_task_interp_pattern := `(?:^|[\s;|&(\x60'"{])(?:(?:bash|zsh|dash|ash|sh|bun|node|deno|python3?|nu|ruby)(?:\s+-[A-Za-z]+)*\s+|uv\s+run(?:\s+--?\S+)*\s+)["']?(?:[^\s"'\x60;|&()]*/)?((?:\.?mise-tasks|\.?mise/tasks|\.config/mise/tasks)/[^\s"'\x60;|&()]+\.[A-Za-z0-9]+)(?:[\s"'\x60;|&()]|$)`
 
-mise_task_direct_pattern := `(?:^|[;|&(\x60{]\s*)(?:(?:env\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*)?["']?(?:[^\s"'\x60;|&()]*/)?(mise-tasks/[^\s"'\x60;|&()]+\.[A-Za-z0-9]+)(?:[\s"'\x60;|&()]|$)`
+mise_task_direct_pattern := `(?:^|[;|&(\x60{]\s*)(?:(?:env\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*)?["']?(?:[^\s"'\x60;|&()]*/)?((?:\.?mise-tasks|\.?mise/tasks|\.config/mise/tasks)/[^\s"'\x60;|&()]+\.[A-Za-z0-9]+)(?:[\s"'\x60;|&()]|$)`
 
 script_file_interp_pattern := `^\s*(?:env\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:(?:bash|zsh|dash|ash|sh|nu|python3?|ruby)(?:\s+-[A-Za-z]+)*\s+|uv\s+run(?:\s+--?\S+)*\s+)["']?([^\s"'\x60;|&()]+\.(?:sh|bash|zsh|nu|py|rb))["']?(?:\s|$)`
 
@@ -50,7 +52,7 @@ basename(path) := parts[count(parts) - 1] if {
 
 is_conf_d(path) if regex.match(`(?:^|/)(?:\.config/mise|\.mise|mise)/conf\.d/[^/]+\.toml$`, norm_path(path))
 
-is_task_toml(path) if regex.match(`(?:^|/)mise-tasks/.+\.toml$`, norm_path(path))
+is_task_toml(path) if regex.match(`(?:^|/)(?:\.?mise-tasks|\.?mise/tasks|\.config/mise/tasks)/.+\.toml$`, norm_path(path))
 
 is_root_mise(path) if {
 	not is_conf_d(path)
@@ -118,18 +120,22 @@ script_has_nested_mise(text) if {
 	regex.match(nested_mise_pattern, strip_quotes(line))
 }
 
+is_task_lib(target) if regex.match(`^(?:\.?mise-tasks|\.?mise/tasks|\.config/mise/tasks)/lib/`, target)
+
+is_in_task_dir(target) if regex.match(`(?:^|/)(?:\.?mise-tasks|\.?mise/tasks|\.config/mise/tasks)/`, target)
+
 wrapped_mise_task_targets(cmd) := {target |
 	some pattern in [mise_task_interp_pattern, mise_task_direct_pattern]
 	some match in regex.find_all_string_submatch_n(pattern, cmd, -1)
 	target := match[1]
-	not startswith(target, "mise-tasks/lib/")
+	not is_task_lib(target)
 }
 
 wrapped_script_file_targets(cmd) := {target |
 	some pattern in [script_file_interp_pattern, script_file_direct_pattern]
 	some match in regex.find_all_string_submatch_n(pattern, cmd, -1)
 	target := match[1]
-	not contains(target, "mise-tasks/")
+	not is_in_task_dir(target)
 }
 
 mise_scripts_loaded if is_object(data.mise_scripts)
