@@ -9,9 +9,9 @@ on:
   workflow_call:
     inputs:
       mise-version:
-        description: The mise release to install; empty reads min_version from mise.toml
+        description: The mise release to install; omit to read min_version from mise.toml
         type: string
-        default: ""
+        required: false
       working-directory:
         description: The directory that holds the project's mise.toml and bun.lock
         type: string
@@ -135,7 +135,7 @@ jobs:
       # run saved one. A caller with no lock file keeps the default key.
       - name: Install locked tools
         timeout-minutes: 5
-        uses: victor-software-house/actions/mise@3b9533c47aba0dbe7d803e72fc1ba8124bced113 # main, 2026-12-28
+        uses: victor-software-house/actions/mise@78a0ad6015d4bcc480143b3100107d8f53ccead6 # main, 2026-12-28
         env:
           MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
         with:
