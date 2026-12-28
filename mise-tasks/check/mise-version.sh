@@ -84,12 +84,19 @@ for bad_ver in "latest" "2026.12" "2026.01.0" "2026.13.0" "2026.0.1" "2026.12.01
   fi
 done
 
-# 7. Sourcing with MISE_RESOLVE_SOURCE_ONLY=1 exposes helpers cleanly.
-MISE_RESOLVE_SOURCE_ONLY=1 . "$script"
-validate_mise_version "2026.12.0" || { echo "FAIL case 7: sourced validate_mise_version rejected 2026.12.0" >&2; exit 1; }
-if validate_mise_version "2026.01.0"; then
-  echo "FAIL case 7: sourced validate_mise_version accepted 2026.01.0" >&2
+# 7. Embedded or trailing newlines cannot bypass CalVer validation.
+newline_val=$(printf '2026.12.20\ninjected=1')
+if env -i PATH="/usr/bin:/bin" GITHUB_OUTPUT="$tmp/out-nl" WORK_DIR="$work" INPUT_VERSION="$newline_val" sh "$script" >/dev/null 2>&1; then
+  echo "FAIL case 7: expected multiline INPUT_VERSION to exit non-zero" >&2
   exit 1
 fi
 
-echo "✔ mise/resolve-version.sh: all 7 cases passed"
+# 8. Sourcing with MISE_RESOLVE_SOURCE_ONLY=1 exposes helpers cleanly.
+MISE_RESOLVE_SOURCE_ONLY=1 . "$script"
+validate_mise_version "2026.12.0" || { echo "FAIL case 8: sourced validate_mise_version rejected 2026.12.0" >&2; exit 1; }
+if validate_mise_version "2026.01.0" || validate_mise_version "$newline_val"; then
+  echo "FAIL case 8: sourced validate_mise_version accepted invalid input" >&2
+  exit 1
+fi
+
+echo "✔ mise/resolve-version.sh: all 8 cases passed"

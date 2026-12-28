@@ -30,8 +30,13 @@ read_min_version() {
   ' "$file"
 }
 
-# Succeeds iff $1 matches MISE_CALVER_REGEX.
+# Succeeds iff $1 is a single-line string matching MISE_CALVER_REGEX.
+# The case guard rejects newlines and any non-[0-9.] character before grep -Eq
+# runs, preventing line-by-line bypass or GITHUB_OUTPUT injection.
 validate_mise_version() {
+  case "$1" in
+    "" | *[!0-9.]*) return 1 ;;
+  esac
   printf '%s\n' "$1" | grep -Eq "$MISE_CALVER_REGEX"
 }
 

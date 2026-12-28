@@ -3,7 +3,8 @@
 $ErrorActionPreference = 'Stop'
 
 # Exact jdx/mise CalVer pattern: YYYY.M.P with no leading zeros on month/patch.
-$script:MiseCalVerRegex = '^[0-9]{4}\.(1[0-2]|[1-9])\.(0|[1-9][0-9]*)$'
+# \A and \z anchor the entire string so trailing newlines cannot bypass -match.
+$script:MiseCalVerRegex = '\A[0-9]{4}\.(1[0-2]|[1-9])\.(0|[1-9][0-9]*)\z'
 
 function Get-MinVersion {
     param([string]$FilePath)
