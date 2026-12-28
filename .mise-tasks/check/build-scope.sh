@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="build-scope classifies docs, pure Version PRs, and code diffs accurately"
+#MISE tags=["check"]
 set -euo pipefail
 
 script="$PWD/build-scope/build-scope.sh"

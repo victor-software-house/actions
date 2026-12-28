@@ -1,7 +1,7 @@
 # Renovate's runtime and the tools it calls to refresh lockfiles. The
 # renovate workflow checks out this directory alone, so this file sets what
 # the repository root would.
-min_version = "2026.12.18"
+min_version = "2026.12.20"
 
 [settings]
 locked = true

@@ -1,12 +1,10 @@
 #!/bin/sh
-#MISE description="The workflows follow the policy rules the answers turn on, named below"
-#MISE tools = { conftest = "0.71.1" }
 # conftest pulls the policy by commit into the git directory, so the
 # repository carries no copy. --absolute-paths keeps a linked worktree's
 # absolute git directory whole.
 #
 # git exports GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE to pre-push in a linked
-# worktree. The task unsets them before its first git call.
+# worktree. The script unsets them before its first git call.
 # With them set, a render below the root would take its own folder as the top.
 # The pull's clone would then read the pusher's repository.
 #
@@ -35,21 +33,29 @@
 # workflow_policy answer, or one of the repository's own packages in
 # .github/workflow-policy/ that workflow_policy_namespaces lists.
 #
-# GitHub runs only the repository root's workflows. Like lint:workflows, the
-# task checks the root's workflows with the arbitre.yaml at the root. A render
-# below the root, such as cli/, reads its own .github/workflow-policy/ when it
-# keeps one, and the root's otherwise.
+# GitHub runs only the repository root's workflows. Like lint:workflows, this
+# script checks the root's workflows with the arbitre.yaml at the root. A
+# render below the root, such as cli/, reads its own .github/workflow-policy/
+# when it keeps one, and the root's otherwise.
 #
 # Each file is passed only where it exists, and a listed package that no file
-# defines fails the task. conftest fails on a missing folder, so the task
+# defines fails the script. conftest fails on a missing folder, so the script
 # checks the tracked workflows only. With none, nothing runs and the check
 # passes. -z hands xargs each path unquoted, whatever it contains.
 render=$(pwd)
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 cd "$(git rev-parse --show-toplevel)" || exit 1
-files=$(git ls-files ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml') || exit 1
+files=$(git ls-files \
+  ':(glob).github/workflows/*.yml' \
+  ':(glob).github/workflows/*.yaml' \
+  ':(glob)action.yml' \
+  ':(glob)action.yaml' \
+  ':(glob)**/action.yml' \
+  ':(glob)**/action.yaml' \
+  ':(exclude,glob)**/tests/fixtures/**' \
+  ':(exclude,glob)**/testdata/**') || exit 1
 [ -n "$files" ] || exit 0
-commit=1c7fb4ca1e0acfffa1af42cf289e7ccb74588bff
+commit=dccfcba38ddad18ee005b183a036db4a214e5a26
 policy=$(git rev-parse --git-path "workflow-policy/$commit") || exit 1
 texts=$(git rev-parse --git-path "workflow-texts.$$.yaml") || exit 1
 trap 'rm -f "$texts"' EXIT
@@ -71,7 +77,7 @@ if [ ! -d "$policy" ]; then
   trap 'rm -rf "${policy:?}.part"; rmdir "$policy.lock" 2>/dev/null; rm -f "$texts"' EXIT
   if [ ! -d "$policy" ]; then
     rm -rf "${policy:?}.part"
-    url='git::https://github.com/victor-software-house/actions.git//policy?ref=1c7fb4ca1e0acfffa1af42cf289e7ccb74588bff'
+    url='git::https://github.com/victor-software-house/actions.git//policy?ref=dccfcba38ddad18ee005b183a036db4a214e5a26'
     if conftest pull --absolute-paths -p "$policy.part" "$url"; then
       mv "$policy.part" "$policy"
     fi
@@ -93,5 +99,17 @@ set -- "$@" --namespace workflow_labels
 set -- "$@" --namespace workflow_permissions
 set -- "$@" --namespace workflow_pins
 set -- "$@" --namespace workflow_mise_env
-git ls-files -z ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml' |
-  xargs -0 conftest test "$@"
+set -- "$@" --namespace workflow_mise_pins
+if [ -d "$settings" ] && find "$settings" -type f -name '*_test.rego' | grep -q .; then
+  conftest verify --strict -p "$policy" -p "$settings" --data "$policy/defaults.yaml" || exit 1
+fi
+git ls-files -z \
+  ':(glob).github/workflows/*.yml' \
+  ':(glob).github/workflows/*.yaml' \
+  ':(glob)action.yml' \
+  ':(glob)action.yaml' \
+  ':(glob)**/action.yml' \
+  ':(glob)**/action.yaml' \
+  ':(exclude,glob)**/tests/fixtures/**' \
+  ':(exclude,glob)**/testdata/**' |
+  xargs -0 conftest test --strict "$@"

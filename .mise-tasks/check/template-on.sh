@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="template:on passes each --data answer to copier update and rejects a bad one"
+#MISE tags=["check"]
 # Runs the task through mise, so mise's own quoting of the --data values is
 # tested. The task runs against a local template and a recording uvx, and the
 # lock step finds nothing to lock under a stub mise. The task's tools are left

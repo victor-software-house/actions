@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Shared workflows consume final infrastructure inputs without runtime visibility policy"
+#MISE tags=["check"]
 set -euo pipefail
 workflows=(.github/workflows/rust-ci.yml .github/workflows/bun-ci.yml .github/workflows/template-check.yml .github/workflows/secrets.yml .github/workflows/nix-host.yml)
 if grep -nE 'github\.event\.repository\.private|nscloud-(ubuntu|macos)|namespace-(4x8|8x16|16x32)|cheapest|needs\.runner' "${workflows[@]}"; then

@@ -1,5 +1,6 @@
 #!/bin/sh
 #MISE description="The workflow policy is formatted, passes its tests under --strict, and checks this repository's workflows and composite actions"
+#MISE tags=["check"]
 set -eu
 conftest fmt --check policy
 conftest verify --strict --data policy/defaults.yaml

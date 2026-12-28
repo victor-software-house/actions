@@ -1,5 +1,6 @@
 #!/usr/bin/env nu
 #MISE description="Every tracked Nushell file type-checks and avoids parent-path traversal or escaped string noise"
+#MISE tags=["check"]
 
 const ESCAPED_QUOTE = r#'(?s)(?:^|[^\\])(?:\\\\)*\\"'#
 const ESCAPED_NEWLINE = '(?s)(?:^|[^\\])(?:\\\\)*\\n.+'
