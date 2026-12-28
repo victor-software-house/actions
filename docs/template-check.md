@@ -22,8 +22,6 @@ jobs:
       contents: read
       id-token: write
       issues: write
-    with:
-      mise-version: 2026.11.15
     secrets:
       RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
       RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
@@ -58,7 +56,7 @@ A repository with issues turned off gets the notice only.
 
 | Input | Default | Effect |
 |:--|:--|:--|
-| `mise-version` | required | The mise release to install |
+| `mise-version` | empty | The mise release to install; empty reads `min_version` from `mise.toml` |
 | `working-directory` | `.` | The directory the template renders into |
 | `runner` | `ubuntu-26.04` | The final runner label for the check and its path filter |
 | `paths` | empty | The files the template renders, one glob per line, relative to `working-directory` |

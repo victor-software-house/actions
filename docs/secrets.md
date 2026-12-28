@@ -16,8 +16,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    with:
-      mise-version: 2026.12.18
     secrets:
       RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
       RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
@@ -38,6 +36,6 @@ jobs:
 
 | Input | Default | Effect |
 |:--|:--|:--|
-| `mise-version` | required | The mise release to install |
+| `mise-version` | empty | The mise release to install; empty reads `min_version` from `mise.toml` |
 | `working-directory` | `.` | The directory that contains the caller's `mise.toml` |
 | `runner` | `ubuntu-26.04` | The final runner label for the scan |

@@ -16,8 +16,6 @@ jobs:
       id-token: write
       pull-requests: read
     uses: victor-software-house/actions/.github/workflows/rust-ci.yml@<commit> # main, <date>
-    with:
-      mise-version: 2026.11.15
     secrets:
       RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
       RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
@@ -182,7 +180,7 @@ The `Verify` check reports a result in all three modes.
 
 | Input | Default | Effect |
 |:--|:--|:--|
-| `mise-version` | required | The mise release to install |
+| `mise-version` | empty | The mise release to install; empty reads `min_version` from `mise.toml` |
 | `working-directory` | `.` | The directory that contains the crate's `mise.toml` |
 | `advisories` | `true` | Runs `mise run deny:advisories` in `Static checks` |
 | `semver` | `false` | Runs `mise run semver` and `cargo package`, for a published crate |

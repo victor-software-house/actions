@@ -30,7 +30,6 @@ jobs:
       packages: write
     uses: victor-software-house/actions/.github/workflows/mise-tasks-ci.yml@<commit> # main, <date>
     with:
-      mise-version: 2026.11.15
       publish: ${{ github.event_name == 'push' }}
     secrets:
       RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
@@ -47,7 +46,7 @@ The concurrency group never cancels a run on a push, so a publish is not cut sho
 
 | Input | Default | Use |
 |:--|:--|:--|
-| `mise-version` | none | The mise release the jobs install |
+| `mise-version` | empty | The mise release the jobs install; empty reads `min_version` from `mise.toml` |
 | `runner` | `ubuntu-26.04` | The final runner label of both jobs |
 | `timeout-minutes` | `10` | Cancels a hung job |
 | `publish` | `false` | Runs the `Publish` job after `Verify` passes |

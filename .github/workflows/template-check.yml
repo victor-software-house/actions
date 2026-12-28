@@ -20,7 +20,6 @@
 #           issues: write
 #           id-token: write
 #         with:
-#           mise-version: <mise version>
 #           paths: |
 #             .copier-answers.yml
 #             <each file the template renders>
@@ -48,9 +47,9 @@ on:
   workflow_call:
     inputs:
       mise-version:
-        description: The mise release to install
+        description: The mise release to install; empty reads min_version from mise.toml
         type: string
-        required: true
+        default: ""
       working-directory:
         description: The directory that holds .copier-answers.yml and its mise.toml
         type: string
@@ -215,7 +214,7 @@ jobs:
           repositories: ${{ steps.template.outputs.name }}
           permission-contents: read
       - name: Install mise
-        uses: victor-software-house/actions/mise@e51758a1b11116572595b044522391c9b84859dd # main, 2026-12-26
+        uses: victor-software-house/actions/mise@3b9533c47aba0dbe7d803e72fc1ba8124bced113 # main, 2026-12-28
         with:
           mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
           mirror-key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}

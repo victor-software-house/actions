@@ -17,8 +17,6 @@ jobs:
       packages: read
       pull-requests: read
     uses: victor-software-house/actions/.github/workflows/bun-ci.yml@<commit> # main, <date>
-    with:
-      mise-version: 2026.11.15
     secrets:
       RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
       RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
@@ -31,7 +29,7 @@ The build job also reads the organization's packages, so the caller grants `pack
 
 | Input | Default | Use |
 |:--|:--|:--|
-| `mise-version` | none | The mise release the job installs |
+| `mise-version` | empty | The mise release the job installs; empty reads `min_version` from `mise.toml` |
 | `working-directory` | `.` | The directory that contains `mise.toml` and `bun.lock` |
 | `timeout-minutes` | `8` | The limit of the Verify step |
 | `verify-tasks` | `["verify"]` | JSON array of mise task shards to run in parallel (`"verify:test"` or `{"name": "Unit tests", "task": "verify:test", "runner": "macos-26", "shard": "1/2"}`) |
