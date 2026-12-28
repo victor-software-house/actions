@@ -1,12 +1,10 @@
 #!/bin/sh
-# Prepares mise inputs before victor-software-house/mise-action runs:
-# 1. Resolves the mise version from INPUT_VERSION or min_version in mise.toml.
-# 2. On Linux, skips mise Swift when the runner already ships the pinned release.
-# 3. When no explicit cache_key is set and active lockfiles exist, writes a
+# Prepares mise cache inputs before victor-software-house/mise-action runs:
+# 1. On Linux, skips mise Swift when the runner already ships the pinned release.
+# 2. When no explicit cache_key is set and active lockfiles exist, writes a
 #    cache_key template keyed on those lockfiles and active [tools] sections.
 set -eu
 
-input_version="${INPUT_VERSION:-}"
 work_dir="${WORK_DIR:-.}"
 if [ -z "$work_dir" ]; then
   work_dir="."
@@ -17,51 +15,6 @@ use_runner_swift="${USE_RUNNER_SWIFT:-true}"
 runner_os="${RUNNER_OS:-}"
 mise_env_list="${INPUT_MISE_ENV:-${MISE_ENV:-}}"
 disable_tools="${MISE_DISABLE_TOOLS:-}"
-
-read_min_version() {
-  file="$1"
-  [ -f "$file" ] || return 0
-  awk -v sq="'" '
-    /^[[:space:]]*\[/ { exit }
-    /^[[:space:]]*min_version[[:space:]]*=/ {
-      sub(/^[[:space:]]*min_version[[:space:]]*=[[:space:]]*/, "")
-      if (substr($0, 1, 1) == "\"") {
-        rest = substr($0, 2)
-        idx = index(rest, "\"")
-        if (idx > 1) { print substr(rest, 1, idx - 1); exit }
-      } else if (substr($0, 1, 1) == sq) {
-        rest = substr($0, 2)
-        idx = index(rest, sq)
-        if (idx > 1) { print substr(rest, 1, idx - 1); exit }
-      }
-    }
-  ' "$file"
-}
-
-resolved_version="$input_version"
-if [ -z "$resolved_version" ]; then
-  for cfg in \
-    "$work_dir/mise.toml" \
-    "$work_dir/.config/mise/config.toml" \
-    "./mise.toml" \
-    "./.config/mise/config.toml"
-  do
-    resolved_version=$(read_min_version "$cfg")
-    if [ -n "$resolved_version" ]; then
-      break
-    fi
-  done
-fi
-
-if [ -z "$resolved_version" ]; then
-  printf '::error::No mise version input was provided and no top-level min_version was found in mise.toml (checked %s and repository root)\n' "$work_dir" >&2
-  exit 1
-fi
-
-if ! printf '%s\n' "$resolved_version" | grep -Eq '^[0-9]{4}\.(1[0-2]|[1-9])\.(0|[1-9][0-9]*)$'; then
-  printf '::error::Invalid mise version %s (expected CalVer YYYY.M.P such as 2026.12.20)\n' "$resolved_version" >&2
-  exit 1
-fi
 
 os_suffix=""
 case "$runner_os" in
@@ -361,7 +314,6 @@ if [ -z "$cache_key_input" ]; then
 fi
 
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
-  printf 'version=%s\n' "$resolved_version" >>"$GITHUB_OUTPUT"
   printf 'disable_tools=%s\n' "$disable_tools" >>"$GITHUB_OUTPUT"
   printf 'lock_hash=%s\n' "$lock_hash" >>"$GITHUB_OUTPUT"
   printf 'cache_key=%s\n' "$cache_key_out" >>"$GITHUB_OUTPUT"

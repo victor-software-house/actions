@@ -12,8 +12,6 @@ bin="$tmp/bin"
 mkdir -p "$work" "$bin"
 
 cat >"$work/mise.toml" <<'EOF'
-min_version = "2026.12.20"
-
 [tools]
 verctl = "0.9.2"
 EOF
@@ -75,8 +73,6 @@ hash2=$(out_val unchanged lock_hash)
 
 # 3. Changing [tools] without updating mise.lock still changes lock_hash.
 cat >"$work/mise.toml" <<'EOF'
-min_version = "2026.12.20"
-
 [tools]
 verctl = "0.9.3"
 EOF
@@ -86,8 +82,6 @@ hash_tools=$(out_val tools_edit lock_hash)
 
 # Restore mise.toml for remaining tests.
 cat >"$work/mise.toml" <<'EOF'
-min_version = "2026.12.20"
-
 [tools]
 verctl = "0.9.2"
 EOF
@@ -193,58 +187,4 @@ run_case scoped_fallthrough RUNNER_OS=Linux MISE_ENV=swift,ci INSTALL_MODE=true 
 [ "$(env_val scoped_fallthrough MISE_DISABLE_TOOLS)" = "swift" ] || { echo "FAIL case 12b: expected os=[\"macos\"] override to skip and match mise.swift.toml" >&2; exit 1; }
 rm "$work/mise.ci.toml"
 
-# 13. Empty INPUT_VERSION reads min_version from WORK_DIR/mise.toml.
-[ "$(out_val match version)" = "2026.12.20" ] || { echo "FAIL case 13: expected version 2026.12.20 from mise.toml" >&2; exit 1; }
-
-# 14. Explicit INPUT_VERSION overrides mise.toml min_version.
-run_case override_ver RUNNER_OS=Linux MISE_ENV=ci INSTALL_MODE=true INPUT_VERSION=2026.12.19
-[ "$(out_val override_ver version)" = "2026.12.19" ] || { echo "FAIL case 14: expected explicit override 2026.12.19" >&2; exit 1; }
-
-# 15. Single-quoted min_version works and table-scoped min_version is ignored.
-sub_single="$tmp/single"
-mkdir -p "$sub_single"
-cat >"$sub_single/mise.toml" <<'EOF'
-min_version = '2026.12.17'
-
-[settings]
-min_version = "9999.0.0"
-EOF
-env -i PATH="$bin:/usr/bin:/bin" GITHUB_OUTPUT="$tmp/out-single" WORK_DIR="$sub_single" RUNNER_OS=Linux sh "$script" >/dev/null
-[ "$(out_val single version)" = "2026.12.17" ] || { echo "FAIL case 15: expected single-quoted 2026.12.17" >&2; exit 1; }
-
-# 16. Subdirectory WORK_DIR without min_version falls back to repository root mise.toml.
-mkdir -p "$work/subpkg"
-cat >"$work/subpkg/mise.toml" <<'EOF'
-[tools]
-verctl = "0.9.3"
-EOF
-(
-  cd "$work"
-  env -i PATH="$bin:/usr/bin:/bin" GITHUB_OUTPUT="$tmp/out-fallback" WORK_DIR="subpkg" RUNNER_OS=Linux sh "$script" >/dev/null
-)
-[ "$(out_val fallback version)" = "2026.12.20" ] || { echo "FAIL case 16: expected fallback root version 2026.12.20" >&2; exit 1; }
-
-# 17. Missing both INPUT_VERSION and mise.toml min_version fails cleanly.
-empty_dir="$tmp/empty"
-mkdir -p "$empty_dir"
-if (
-  cd "$empty_dir"
-  env -i PATH="$bin:/usr/bin:/bin" GITHUB_OUTPUT="$tmp/out-missing" WORK_DIR="." RUNNER_OS=Linux sh "$script" >/dev/null 2>&1
-); then
-  echo "FAIL case 17: expected missing version to exit non-zero" >&2
-  exit 1
-fi
-
-# 18. Non-CalVer mise versions fail cleanly, while boundary CalVer releases pass.
-for valid_ver in "2026.1.0" "2026.12.0" "2026.12.20"; do
-  run_case "valid_${valid_ver}" RUNNER_OS=Linux MISE_ENV=ci INSTALL_MODE=true INPUT_VERSION="$valid_ver"
-  [ "$(out_val "valid_${valid_ver}" version)" = "$valid_ver" ] || { echo "FAIL case 18: expected valid version $valid_ver" >&2; exit 1; }
-done
-for bad_ver in "latest" "2026.12" "2026.01.0" "2026.13.0" "2026.0.1" "2026.12.01" "v2026.12.20" "2026.12.20-rc1" "2026.12.20 bad"; do
-  if env -i PATH="$bin:/usr/bin:/bin" GITHUB_OUTPUT="$tmp/out-bad" WORK_DIR="$work" RUNNER_OS=Linux INPUT_VERSION="$bad_ver" sh "$script" >/dev/null 2>&1; then
-    echo "FAIL case 18: expected invalid version '$bad_ver' to exit non-zero" >&2
-    exit 1
-  fi
-done
-
-echo "✔ mise/prepare-cache.sh: all 19 cases passed"
+echo "✔ mise/prepare-cache.sh: all 13 cases passed"
