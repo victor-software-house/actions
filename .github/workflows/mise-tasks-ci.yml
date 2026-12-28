@@ -61,7 +61,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install locked tools
-        uses: victor-software-house/actions/mise@9ab94f764186d357040eba89e85d235babebfea5 # main, 2026-12-28
+        uses: victor-software-house/actions/mise@1d0df4dc3c0378c9c9d1f451a3a3475705d5bd87 # main, 2026-12-28
         with:
           version: ${{ inputs.mise-version }}
           mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
@@ -91,7 +91,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install locked tools
-        uses: victor-software-house/actions/mise@9ab94f764186d357040eba89e85d235babebfea5 # main, 2026-12-28
+        uses: victor-software-house/actions/mise@1d0df4dc3c0378c9c9d1f451a3a3475705d5bd87 # main, 2026-12-28
         with:
           version: ${{ inputs.mise-version }}
           mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
