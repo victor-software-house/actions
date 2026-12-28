@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #MISE description="The catalog's check:docs fails each probe crate that breaks the docs standard and passes each that keeps it"
+#MISE tags=["check"]
+# allow-nested-mise: fixture probe running check:docs in scratch repos.
 # Each probe is a scratch git repository with one crate and a copy of
 # tasks/rust.toml, which it includes by path and tracks, so check:docs also
 # searches the catalog itself. Only cargo metadata --no-deps runs, so nothing

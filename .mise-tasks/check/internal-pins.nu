@@ -1,5 +1,6 @@
 #!/usr/bin/env nu
 #MISE description="Each pin of this repository's own actions and workflows names a commit where that code matches HEAD"
+#MISE tags=["check"]
 
 # A workflow here that calls one of this repository's actions or workflows
 # pins a commit, so a change reaches callers only once the pin moves to it.

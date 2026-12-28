@@ -1,18 +1,26 @@
 # The latest stable mise is the floor; CI pins the same version.
-min_version = "2026.12.18"
+min_version = "2026.12.20"
 
 [settings]
 # Every tool comes from the locks, whether a config file, a task or the command
 # line needs it. A tool with no entry fails instead of being looked up.
 locked = true
-# mise loads git:: task includes, and runs [deps] providers, only in
-# experimental mode.
+# mise loads git:: task includes and [deps] providers only in experimental mode.
 experimental = true
 lockfile = true
 # The platforms CI and contributors use, from the platforms answer. Without
 # it, mise install fills every tool up to the platforms any tool already
 # records, and rewrites the locks.
 lockfile_platforms = ["linux-x64", "macos-arm64"]
+# mise looks up our own releases on GitHub. Its versions host can repeat a "not
+# found" from before a release long after the release is out.
+versions_host_exclude = ["victor-software-house/*"]
+
+[settings.task]
+# Keep user-global tasks out of repository task listings.
+ls_global = false
+# Require explicit usage specs instead of inferring them from run text.
+disable_spec_from_run_scripts = true
 
 # Every tool this root declares must match mise.lock or mise.<env>.lock.
 [tool_config]
@@ -35,19 +43,13 @@ conftest = "0.71.1"
 # check:rust-actions runs the Nushell unit tests for rust-coverage and rust-perf.
 nushell = "0.118.0"
 
-# .mise-tasks/ contains this repository's task fragments and file tasks.
-# An includes list replaces the default task dirs, so .mise-tasks comes first.
-# Add pinned git:: catalogs after it.
+# Give tasks only the tools that project config and the task declare, catching
+# undeclared global tool leaks locally before CI fails.
 [task_config]
-includes = [
-  # Pinned git:: catalogs follow .mise-tasks.
-  ".mise-tasks",
-  # template:check, template:off, and template:on, from this checkout.
-  "tasks/template-catalog",
-]
+project_tools_only = true
+includes = [".mise-tasks"]
 
-# check:repo runs the template's shared checks and check:local, which lists
-# this repository's own.
+# check:repo runs the template's shared checks and every check-tagged task.
 [tasks.verify]
 description = "Every check CI runs"
 depends = ["check:repo"]

@@ -15,11 +15,11 @@ indent_style = space
 indent_size = 2
 switch_case_indent = true
 
-# taplo, which defaults to two spaces and 80 columns
+# tombi, from tombi.toml
 [*.toml]
 indent_style = space
 indent_size = 2
-max_line_length = 80
+max_line_length = 100
 
 # rumdl, which does not lint line length
 [*.{md,markdown,mdx}]

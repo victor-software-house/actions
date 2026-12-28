@@ -2,6 +2,7 @@
 
 ["test:mise"]
 description = "Run mise action shell unit tests"
+tags = ["check"]
 depends = ["test:mise:prepare", "test:mise:version"]
 
 ["test:mise:prepare"]

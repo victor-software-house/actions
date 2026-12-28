@@ -1,5 +1,6 @@
 #!/usr/bin/env nu
 #MISE description="Every tracked mise.toml declares the same min_version as the repository root mise.toml"
+#MISE tags=["check"]
 
 # Nested mise configs (such as renovate/mise.toml, which sparse-checkout runs
 # without the root) must keep their min_version equal to the root mise.toml so

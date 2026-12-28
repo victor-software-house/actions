@@ -1,5 +1,6 @@
 #!/bin/sh
 #MISE description="Test swift-linux/setup.sh runner reuse, modular overlay install, checksum verification, and fallbacks"
+#MISE tags=["check"]
 set -eu
 
 repo_root=$(pwd)

@@ -1,5 +1,6 @@
 #!/usr/bin/env nu
 #MISE description="Unit tests for rust-coverage and rust-perf Nushell action libraries"
+#MISE tags=["check"]
 
 use rust-coverage/cov.nu
 use rust-perf/perf.nu

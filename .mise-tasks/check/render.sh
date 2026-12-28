@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #MISE description="mise renders every task script in the shared catalogs"
+#MISE tags=["check"]
+# allow-nested-mise: fixture probe dry-running rendered catalog tasks.
 # mise renders a task's script with Tera before it runs it, so `{#`, `{{` or
 # `{%` in shell code, such as ${#array[@]}, stops the task in every consumer.
 # A dry run renders each script and runs nothing.

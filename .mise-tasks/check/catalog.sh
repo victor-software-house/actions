@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="tasks/rust.toml equals its source apart from format, test, test:doc and its target directory, doc, check:docs, check:registry, update:own, and the check:versions and semver guards, and names no toolchain"
+#MISE tags=["check"]
 # The Rust catalog is ctl-core v0.6.28's tasks/rust.toml. Every task keeps its
 # source field for field, except these:
 # - format reads RUSTFMT_TOOLCHAIN in place of a pinned nightly.
