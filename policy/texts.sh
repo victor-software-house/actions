@@ -16,9 +16,8 @@ if [ "$#" -eq 0 ]; then
   if [ "$physical_root" != "$logical_root" ]; then
     printf '  - "%s"\n' "$physical_root"
   fi
-  if [ -f mise.toml ]; then
-    printf 'mise_toml_present: true\n'
-    min_ver=$(awk -v sq="'" '
+  read_min_ver() {
+    awk -v sq="'" '
       /^[[:space:]]*\[/ { exit }
       /^[[:space:]]*min_version[[:space:]]*=/ {
         sub(/^[[:space:]]*min_version[[:space:]]*=[[:space:]]*/, "")
@@ -32,7 +31,19 @@ if [ "$#" -eq 0 ]; then
           if (idx > 1) { print substr(rest, 1, idx - 1); exit }
         }
       }
-    ' mise.toml)
+    ' "$1"
+  }
+  has_mise_cfg=false
+  min_ver=""
+  for cfg in mise.toml .config/mise/config.toml .config/mise/conf.d/*.toml; do
+    [ -f "$cfg" ] || continue
+    has_mise_cfg=true
+    if [ -z "$min_ver" ]; then
+      min_ver=$(read_min_ver "$cfg")
+    fi
+  done
+  if [ "$has_mise_cfg" = true ]; then
+    printf 'mise_toml_present: true\n'
     if [ -n "$min_ver" ]; then
       escaped_ver=$(printf '%s' "$min_ver" | sed 's/[\\"]/\\&/g')
       printf 'mise_min_version: "%s"\n' "$escaped_ver"

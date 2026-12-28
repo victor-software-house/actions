@@ -61,6 +61,23 @@ EOF
 )
 [ "$(out_val fallback version)" = "2026.12.20" ] || { echo "FAIL case 4: expected fallback 2026.12.20" >&2; exit 1; }
 
+# 4b. Repository-layer monorepo with min_version in root .config/mise/conf.d/repo.toml
+# resolves from component WORK_DIR.
+mono="$tmp/monorepo"
+mkdir -p "$mono/.config/mise/conf.d" "$mono/crates/app"
+cat >"$mono/.config/mise/conf.d/repo.toml" <<'EOF'
+min_version = "2026.12.18"
+EOF
+cat >"$mono/crates/app/mise.toml" <<'EOF'
+[tools]
+rust = "1.101.0"
+EOF
+(
+  cd "$mono"
+  env -i PATH="/usr/bin:/bin" GITHUB_OUTPUT="$tmp/out-mono" WORK_DIR="crates/app" sh "$script"
+)
+[ "$(out_val mono version)" = "2026.12.18" ] || { echo "FAIL case 4b: expected conf.d/repo.toml version 2026.12.18" >&2; exit 1; }
+
 # 5. Missing both INPUT_VERSION and mise.toml min_version fails cleanly.
 empty_dir="$tmp/empty"
 mkdir -p "$empty_dir"
