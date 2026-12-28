@@ -11,8 +11,8 @@
 # - doc, check:docs, check:registry and update:own are new, and
 #   check:docs-probes tests check:docs.
 # - check:versions fails when VERCTL_CONFIG names no file, and runs
-#   `check versions`, the name verctl 0.8.6-rc.2 gives the old
-#   `check --versions`.
+#   `check fragments served versions`, validating changeset fragments,
+#   served files, and manifest versions before merge.
 # - semver fails when the release config is missing.
 #
 # The source's verify stays with each repository, which composes its own.
@@ -44,7 +44,7 @@ versions_guard='if [ -n "${VERCTL_CONFIG:-}" ] && [ ! -f "$VERCTL_CONFIG" ]; the
 fi
 '
 versions_run=$(yq -p toml -o json -r '.["check:versions"].run' "$src")
-expect '.["check:versions"].run' "$versions_guard${versions_run/check --versions/check versions}"
+expect '.["check:versions"].run' "$versions_guard${versions_run/check --versions/check fragments served versions}"
 semver_guard='config="${VERCTL_CONFIG:-.ctl/ver.yaml}"
 if [ ! -f "$config" ]; then
   echo "no $config: semver runs verctl'"'"'s ver task, which needs the release config" >&2

@@ -37,7 +37,7 @@ It composes `verify` from the tasks it runs, beside its own `check:features` and
 | `doc` | `cargo +$RUST_NIGHTLY doc --no-deps --all-features --locked`, with `RUSTDOCFLAGS="--cfg docsrs -D warnings"` |
 | `check:docs` | The docs standard below, for a repository that publishes |
 | `update:own` | `cargo update` of the locked crates that `CARGO_TRUSTED_OWNERS` publish, past the publish-age cooldown; see below |
-| `check:versions` | Fails when a manifest version changed outside a Version PR |
+| `check:versions` | `mise run ver check fragments served versions`: validates changeset fragments, served files, and manifest versions |
 | `check:registry` | `mise run ver check registry`: each crate's crates.io state, and the release freeze |
 | `semver` | `mise run ver semver`, at the release type the pending fragments allow |
 | `check:toolchain`, `deny`, `deny:advisories`, `deps` | As in ctl-core's catalog |
