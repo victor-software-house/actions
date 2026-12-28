@@ -8,9 +8,9 @@ author: victor-software-house
 inputs:
   version:
     description: >-
-      The mise version to install; empty reads min_version from mise.toml in
+      The mise version to install; omit to read min_version from mise.toml in
       working_directory or the repository root
-    default: ""
+    required: false
   mirror-url:
     description: >-
       The release mirror's address, from an organization secret; empty

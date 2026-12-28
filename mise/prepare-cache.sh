@@ -58,12 +58,10 @@ if [ -z "$resolved_version" ]; then
   exit 1
 fi
 
-case "$resolved_version" in
-  *[!A-Za-z0-9._-]*)
-    printf '::error::Invalid mise version %s\n' "$resolved_version" >&2
-    exit 1
-    ;;
-esac
+if ! printf '%s\n' "$resolved_version" | grep -Eq '^[0-9]{4}\.(1[0-2]|[1-9])\.(0|[1-9][0-9]*)$'; then
+  printf '::error::Invalid mise version %s (expected CalVer YYYY.M.P such as 2026.12.20)\n' "$resolved_version" >&2
+  exit 1
+fi
 
 os_suffix=""
 case "$runner_os" in

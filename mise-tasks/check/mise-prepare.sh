@@ -235,10 +235,16 @@ if (
   exit 1
 fi
 
-# 18. Invalid characters in INPUT_VERSION fail cleanly.
-if env -i PATH="$bin:/usr/bin:/bin" GITHUB_OUTPUT="$tmp/out-bad" WORK_DIR="$work" RUNNER_OS=Linux INPUT_VERSION="2026.12.20 bad" sh "$script" >/dev/null 2>&1; then
-  echo "FAIL case 18: expected invalid version to exit non-zero" >&2
-  exit 1
-fi
+# 18. Non-CalVer mise versions fail cleanly, while boundary CalVer releases pass.
+for valid_ver in "2026.1.0" "2026.12.0" "2026.12.20"; do
+  run_case "valid_${valid_ver}" RUNNER_OS=Linux MISE_ENV=ci INSTALL_MODE=true INPUT_VERSION="$valid_ver"
+  [ "$(out_val "valid_${valid_ver}" version)" = "$valid_ver" ] || { echo "FAIL case 18: expected valid version $valid_ver" >&2; exit 1; }
+done
+for bad_ver in "latest" "2026.12" "2026.01.0" "2026.13.0" "2026.0.1" "2026.12.01" "v2026.12.20" "2026.12.20-rc1" "2026.12.20 bad"; do
+  if env -i PATH="$bin:/usr/bin:/bin" GITHUB_OUTPUT="$tmp/out-bad" WORK_DIR="$work" RUNNER_OS=Linux INPUT_VERSION="$bad_ver" sh "$script" >/dev/null 2>&1; then
+    echo "FAIL case 18: expected invalid version '$bad_ver' to exit non-zero" >&2
+    exit 1
+  fi
+done
 
 echo "✔ mise/prepare-cache.sh: all 19 cases passed"

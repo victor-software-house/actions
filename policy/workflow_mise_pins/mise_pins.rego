@@ -10,6 +10,8 @@ mise_toml_loaded if is_boolean(data.mise_toml_present)
 
 has_min_version if is_string(data.mise_min_version)
 
+valid_mise_version(v) if regex.match(`^[0-9]{4}\.(1[0-2]|[1-9])\.(0|[1-9][0-9]*)$`, v)
+
 is_mise_action(uses) if startswith(uses, "victor-software-house/actions/mise@")
 is_mise_action("./mise")
 
@@ -24,6 +26,45 @@ mismatched(v) if {
 finding contains {"msg": "mise.toml: no string min_version, so workflow mise pins cannot be checked"} if {
 	data.mise_toml_present == true
 	not has_min_version
+}
+
+finding contains {"msg": $"mise.toml: min_version {data.mise_min_version} is not a valid mise CalVer release (YYYY.M.P)"} if {
+	data.mise_toml_present == true
+	has_min_version
+	not valid_mise_version(data.mise_min_version)
+}
+
+finding contains {
+	"msg": $"job {name} sets empty mise version; omit version to read mise.toml min_version",
+	"job": name,
+	"step": step,
+} if {
+	some name, job in lib.jobs
+	some step in lib.job_steps(job)
+	is_mise_action(object.get(step, "uses", ""))
+	object.get(step, ["with", "version"], null) == ""
+}
+
+finding contains {
+	"msg": $"job {name} passes empty mise-version; omit mise-version to read mise.toml min_version",
+	"job": name,
+} if {
+	some name, job in lib.jobs
+	object.get(job, ["with", "mise-version"], null) == ""
+}
+
+finding contains {"msg": "workflow_call input mise-version sets empty default; omit default and use required: false"} if {
+	is_object(lib.triggers)
+	object.get(lib.triggers, ["workflow_call", "inputs", "mise-version", "default"], null) == ""
+}
+
+finding contains {
+	"msg": $"composite step {i + 1} sets empty mise version; omit version to read mise.toml min_version",
+	"step": step,
+} if {
+	some i, step in lib.composite_steps
+	is_mise_action(object.get(step, "uses", ""))
+	object.get(step, ["with", "version"], null) == ""
 }
 
 finding contains {

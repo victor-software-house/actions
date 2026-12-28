@@ -131,12 +131,32 @@ on:
     inputs:
       mise-version:
         type: string
-        default: ""
+        required: false
 jobs:
   build:
     runs-on: ubuntu-26.04
     steps:
       - uses: victor-software-house/actions/mise@dbf0dd5a88740349d22a50d72fbc8ef022f62d46
+      - uses: ./mise
+  call:
+    uses: victor-software-house/actions/.github/workflows/rust-ci.yml@dbf0dd5a88740349d22a50d72fbc8ef022f62d46
+`)
+	count(denied_with_min(wf, "2026.12.20")) == 0
+}
+
+test_explicit_empty_mise_version_fails if {
+	wf := yaml.unmarshal(`
+name: CI
+on:
+  workflow_call:
+    inputs:
+      mise-version:
+        type: string
+        default: ""
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    steps:
       - uses: ./mise
         with:
           version: ""
@@ -145,7 +165,11 @@ jobs:
     with:
       mise-version: ""
 `)
-	count(denied_with_min(wf, "2026.12.20")) == 0
+	denied_with_min(wf, "2026.12.20") == {
+		"workflow_call input mise-version sets empty default; omit default and use required: false",
+		"job build sets empty mise version; omit version to read mise.toml min_version",
+		"job call passes empty mise-version; omit mise-version to read mise.toml min_version",
+	}
 }
 
 test_local_mise_action_mismatch_fails if {
@@ -161,4 +185,18 @@ jobs:
           version: "2026.12.18"
 `)
 	denied_with_min(wf, "2026.12.20") == {"job build installs mise 2026.12.18, but mise.toml min_version is 2026.12.20"}
+}
+
+test_invalid_calver_min_version_fails if {
+	wf := yaml.unmarshal(`
+name: CI
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: ./mise
+`)
+	denied_with_min(wf, "2026.01.0") == {"mise.toml: min_version 2026.01.0 is not a valid mise CalVer release (YYYY.M.P)"}
+	denied_with_min(wf, "latest") == {"mise.toml: min_version latest is not a valid mise CalVer release (YYYY.M.P)"}
 }

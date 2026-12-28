@@ -32,8 +32,8 @@ if (-not $resolvedVersion) {
     Write-Error "No mise version input was provided and no top-level min_version was found in mise.toml (checked $workDir and repository root)"
     exit 1
 }
-if ($resolvedVersion -notmatch '^[A-Za-z0-9._-]+$') {
-    Write-Error "Invalid mise version $resolvedVersion"
+if ($resolvedVersion -notmatch '^[0-9]{4}\.(1[0-2]|[1-9])\.(0|[1-9][0-9]*)$') {
+    Write-Error "Invalid mise version $resolvedVersion (expected CalVer YYYY.M.P such as 2026.12.20)"
     exit 1
 }
 
