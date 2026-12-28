@@ -126,15 +126,24 @@ test_unloaded_mise_metadata_fails if {
 test_omitted_mise_version_passes if {
 	wf := yaml.unmarshal(`
 name: CI
-on: push
+on:
+  workflow_call:
+    inputs:
+      mise-version:
+        type: string
+        default: ""
 jobs:
   build:
     runs-on: ubuntu-26.04
     steps:
       - uses: victor-software-house/actions/mise@dbf0dd5a88740349d22a50d72fbc8ef022f62d46
       - uses: ./mise
+        with:
+          version: ""
   call:
     uses: victor-software-house/actions/.github/workflows/rust-ci.yml@dbf0dd5a88740349d22a50d72fbc8ef022f62d46
+    with:
+      mise-version: ""
 `)
 	count(denied_with_min(wf, "2026.12.20")) == 0
 }

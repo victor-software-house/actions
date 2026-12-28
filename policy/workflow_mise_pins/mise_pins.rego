@@ -17,6 +17,7 @@ mismatched(v) if {
 	data.mise_toml_present == true
 	has_min_version
 	lib.literal(v)
+	v != ""
 	v != data.mise_min_version
 }
 
