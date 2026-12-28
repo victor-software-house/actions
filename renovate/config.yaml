@@ -135,11 +135,20 @@ dependencyDashboard:
   enabled: false
 
 packageRules:
-  - description: First-party organization packages and tools ship without waiting 3 days.
+  - description: First-party organization packages and tools track latest releases including prereleases without waiting 3 days.
     matchPackageNames:
       - /^victor-software-house\//
       - /^@victor-software-house\//
+      - /^github\.com\/victor-software-house\//
+      - herdr-sdk
     minimumReleaseAge: null
+    ignoreUnstable: false
+
+  - description: First-party crates and packages published under victor-software-house repositories track latest releases including prereleases without waiting 3 days.
+    matchSourceUrls:
+      - https://github.com/victor-software-house/**
+    minimumReleaseAge: null
+    ignoreUnstable: false
 
   - description: Branch-tracked git-refs commits carry no release timestamp cooldown.
     matchDatasources:
