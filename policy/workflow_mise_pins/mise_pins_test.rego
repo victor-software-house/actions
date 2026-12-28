@@ -122,3 +122,43 @@ test_unloaded_mise_metadata_fails if {
 		with data.conftest.file as f.file
 	result == {"mise.toml metadata is not loaded; pass policy/texts.sh's output with --data"}
 }
+
+test_omitted_mise_version_passes if {
+	wf := yaml.unmarshal(`
+name: CI
+on:
+  workflow_call:
+    inputs:
+      mise-version:
+        type: string
+        default: ""
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: victor-software-house/actions/mise@dbf0dd5a88740349d22a50d72fbc8ef022f62d46
+      - uses: ./mise
+        with:
+          version: ""
+  call:
+    uses: victor-software-house/actions/.github/workflows/rust-ci.yml@dbf0dd5a88740349d22a50d72fbc8ef022f62d46
+    with:
+      mise-version: ""
+`)
+	count(denied_with_min(wf, "2026.12.20")) == 0
+}
+
+test_local_mise_action_mismatch_fails if {
+	wf := yaml.unmarshal(`
+name: CI
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: ./mise
+        with:
+          version: "2026.12.18"
+`)
+	denied_with_min(wf, "2026.12.20") == {"job build installs mise 2026.12.18, but mise.toml min_version is 2026.12.20"}
+}

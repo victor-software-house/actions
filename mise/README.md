@@ -12,10 +12,11 @@ permissions:
 steps:
   - uses: victor-software-house/actions/mise@<commit> # main, <date>
     with:
-      version: 2026.12.18
       mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
       mirror-key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
 ```
+
+By default the action reads `min_version` from `mise.toml` in `working_directory` (or the repository root); pass `version` to override it.
 
 The job exchanges its OIDC token for a session token, so it grants `id-token: write`.
 
@@ -64,7 +65,7 @@ A run on the default branch saves the cache that pull requests read.
 
 | Input | Default | Effect |
 |:--|:--|:--|
-| `version` | required | The mise release to install |
+| `version` | empty | The mise release to install; empty reads `min_version` from `mise.toml` in `working_directory` or the repository root |
 | `mirror-url` | empty | The release mirror's address, and the OIDC token's audience; empty downloads from GitHub |
 | `mirror-key` | empty | The key in the user name of the job's mirror login; empty sends none |
 | `install` | `true` | `false` only sets mise up |

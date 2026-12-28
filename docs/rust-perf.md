@@ -20,7 +20,6 @@ jobs:
       id-token: write
     uses: victor-software-house/actions/.github/workflows/rust-perf.yml@<commit> # main, <date>
     with:
-      mise-version: 2026.12.2
       shards: 1
     secrets:
       RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
@@ -40,7 +39,7 @@ jobs:
 
 | Input | Default | Effect |
 |:--|:--|:--|
-| `mise-version` | required | The mise release to install |
+| `mise-version` | empty | The mise release to install; empty reads `min_version` from `mise.toml` |
 | `working-directory` | `.` | The directory that contains the crate's `mise.toml` |
 | `manifest-path` | `bench/Cargo.toml` | Path to the benchmark workspace manifest relative to `working-directory` |
 | `shards` | `1` | Number of parallel Valgrind shards (`1` to `16`) |

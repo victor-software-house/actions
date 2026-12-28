@@ -31,7 +31,6 @@ jobs:
       contents: read
       id-token: write
     with:
-      mise-version: 2026.11.15
       visibility: public
       dry-run: ${{ inputs.dry-run || false }}
     secrets:
@@ -120,7 +119,7 @@ Set `packages-read: true` once the Renovate GitHub App grants `packages: read` t
 
 | Input | Default | Effect |
 |:--|:--|:--|
-| `mise-version` | required | The mise release to install |
+| `mise-version` | empty | The mise release to install; empty reads `min_version` from `renovate/mise.toml` |
 | `visibility` | required | `public` or `private`: the repositories to update |
 | `min-commits` | `2` | The fewest real commits in 30 days that put a repository in scope |
 | `limit` | `0` | The most repositories to update, most active first; `0` updates every one in scope |

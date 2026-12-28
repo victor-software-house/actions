@@ -10,10 +10,14 @@ mise_toml_loaded if is_boolean(data.mise_toml_present)
 
 has_min_version if is_string(data.mise_min_version)
 
+is_mise_action(uses) if startswith(uses, "victor-software-house/actions/mise@")
+is_mise_action("./mise")
+
 mismatched(v) if {
 	data.mise_toml_present == true
 	has_min_version
 	lib.literal(v)
+	v != ""
 	v != data.mise_min_version
 }
 
@@ -29,7 +33,7 @@ finding contains {
 } if {
 	some name, job in lib.jobs
 	some step in lib.job_steps(job)
-	startswith(object.get(step, "uses", ""), "victor-software-house/actions/mise@")
+	is_mise_action(object.get(step, "uses", ""))
 	v := object.get(step, ["with", "version"], null)
 	mismatched(v)
 }
@@ -54,7 +58,7 @@ finding contains {
 	"step": step,
 } if {
 	some i, step in lib.composite_steps
-	startswith(object.get(step, "uses", ""), "victor-software-house/actions/mise@")
+	is_mise_action(object.get(step, "uses", ""))
 	v := object.get(step, ["with", "version"], null)
 	mismatched(v)
 }
