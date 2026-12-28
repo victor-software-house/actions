@@ -8,9 +8,9 @@ author: victor-software-house
 inputs:
   version:
     description: >-
-      The mise version to install; empty reads min_version from mise.toml in
+      The mise version to install; omit to read min_version from mise.toml in
       working_directory or the repository root
-    default: ""
+    required: false
   mirror-url:
     description: >-
       The release mirror's address, from an organization secret; empty
@@ -160,12 +160,29 @@ runs:
         MIRROR_KEY: ${{ inputs.mirror-key }}
       run: '& "$env:GITHUB_ACTION_PATH/route-mirror.ps1"'
 
+    - name: Resolve mise version
+      id: resolve-version
+      if: runner.os != 'Windows'
+      shell: sh
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        WORK_DIR: ${{ inputs.working_directory }}
+      run: sh "${{ github.action_path }}/resolve-version.sh"
+
+    - name: Resolve mise version (Windows)
+      id: resolve-version-win
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        WORK_DIR: ${{ inputs.working_directory }}
+      run: '& "$env:GITHUB_ACTION_PATH/resolve-version.ps1"'
+
     - name: Prepare tools cache key and preinstalled toolboxes
       id: prepare
       if: runner.os != 'Windows'
       shell: sh
       env:
-        INPUT_VERSION: ${{ inputs.version }}
         WORK_DIR: ${{ inputs.working_directory }}
         INSTALL_MODE: ${{ inputs.install }}
         CACHE_KEY_INPUT: ${{ inputs.cache_key }}
@@ -179,7 +196,6 @@ runs:
       if: runner.os == 'Windows'
       shell: pwsh
       env:
-        INPUT_VERSION: ${{ inputs.version }}
         WORK_DIR: ${{ inputs.working_directory }}
         INSTALL_MODE: ${{ inputs.install }}
         CACHE_KEY_INPUT: ${{ inputs.cache_key }}
@@ -197,7 +213,7 @@ runs:
       env:
         MISE_DISABLE_TOOLS: ${{ steps.prepare.outputs.disable_tools || steps.prepare-win.outputs.disable_tools }}
       with:
-        version: ${{ inputs.version || steps.prepare.outputs.version || steps.prepare-win.outputs.version }}
+        version: ${{ steps.resolve-version.outputs.version || steps.resolve-version-win.outputs.version }}
         working_directory: ${{ inputs.working_directory }}
         mise_env: ${{ inputs.mise_env }}
         install: ${{ inputs.install }}

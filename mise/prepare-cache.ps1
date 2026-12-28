@@ -2,40 +2,12 @@
 # Persists MISE_DISABLE_TOOLS and writes a deterministic lockfile cache key.
 $ErrorActionPreference = 'Stop'
 
-$inputVersion = if ($env:INPUT_VERSION) { $env:INPUT_VERSION } else { '' }
 $workDir = if ($env:WORK_DIR) { $env:WORK_DIR } else { '.' }
 $installMode = if ($env:INSTALL_MODE) { $env:INSTALL_MODE } else { 'true' }
 $cacheKeyInput = if ($env:CACHE_KEY_INPUT) { $env:CACHE_KEY_INPUT } else { '' }
 $miseEnvList = if ($env:INPUT_MISE_ENV) { $env:INPUT_MISE_ENV } elseif ($env:MISE_ENV) { $env:MISE_ENV } else { '' }
 $disableTools = if ($env:MISE_DISABLE_TOOLS) { $env:MISE_DISABLE_TOOLS } else { '' }
 $osSuffix = 'windows'
-
-function Get-MinVersion {
-    param([string]$FilePath)
-    if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) { return '' }
-    foreach ($raw in [IO.File]::ReadLines($FilePath)) {
-        if ($raw -match '^\s*\[') { break }
-        if ($raw -match '^\s*min_version\s*=\s*"([^"]+)"') { return $Matches[1] }
-        if ($raw -match "^\s*min_version\s*=\s*'([^']+)'") { return $Matches[1] }
-    }
-    return ''
-}
-
-$resolvedVersion = $inputVersion
-if (-not $resolvedVersion) {
-    foreach ($cfg in @("$workDir/mise.toml", "$workDir/.config/mise/config.toml", './mise.toml', './.config/mise/config.toml')) {
-        $resolvedVersion = Get-MinVersion -FilePath $cfg
-        if ($resolvedVersion) { break }
-    }
-}
-if (-not $resolvedVersion) {
-    Write-Error "No mise version input was provided and no top-level min_version was found in mise.toml (checked $workDir and repository root)"
-    exit 1
-}
-if ($resolvedVersion -notmatch '^[A-Za-z0-9._-]+$') {
-    Write-Error "Invalid mise version $resolvedVersion"
-    exit 1
-}
 
 if ($disableTools -and $env:GITHUB_ENV) {
     [IO.File]::AppendAllText($env:GITHUB_ENV, "MISE_DISABLE_TOOLS=$disableTools`n", [Text.UTF8Encoding]::new($false))
@@ -142,6 +114,6 @@ if (-not $cacheKeyInput) {
 }
 
 if ($env:GITHUB_OUTPUT) {
-    $out = "version=$resolvedVersion`ndisable_tools=$disableTools`nlock_hash=$lockHash`ncache_key=$cacheKeyOut`n"
+    $out = "disable_tools=$disableTools`nlock_hash=$lockHash`ncache_key=$cacheKeyOut`n"
     [IO.File]::AppendAllText($env:GITHUB_OUTPUT, $out, [Text.UTF8Encoding]::new($false))
 }

@@ -34,9 +34,9 @@ on:
   workflow_call:
     inputs:
       mise-version:
-        description: The mise release to install; empty reads min_version from mise.toml
+        description: The mise release to install; omit to read min_version from mise.toml
         type: string
-        default: ""
+        required: false
       visibility:
         description: The repositories to update, public or private
         type: string
@@ -131,7 +131,7 @@ jobs:
           permission-contents: read
 
       - name: Install tools
-        uses: victor-software-house/actions/mise@3b9533c47aba0dbe7d803e72fc1ba8124bced113 # main, 2026-12-28
+        uses: victor-software-house/actions/mise@c044f62ee3550ac99ac5a08ed663bbcecc55f582 # main, 2026-12-28
         with:
           version: ${{ inputs.mise-version }}
           mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
@@ -242,7 +242,7 @@ jobs:
           permission-packages: ${{ inputs.packages-read && 'read' || '' }}
 
       - name: Install tools
-        uses: victor-software-house/actions/mise@3b9533c47aba0dbe7d803e72fc1ba8124bced113 # main, 2026-12-28
+        uses: victor-software-house/actions/mise@c044f62ee3550ac99ac5a08ed663bbcecc55f582 # main, 2026-12-28
         with:
           version: ${{ inputs.mise-version }}
           mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
