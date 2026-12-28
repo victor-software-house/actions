@@ -97,7 +97,7 @@ Run it by hand.
 
 ### check:versions, check:registry and semver
 
-- `check:versions` and `check:registry` pass with a notice when the repository has no `.ctl/ver.yaml` and `VERCTL_CONFIG` is unset.
+- `check:versions` passes with a notice when the repository has no `.config/ver.{toml,yaml,yml,jsonc,json}` or `.ctl/ver.yaml` and `VERCTL_CONFIG` is unset; `check:registry` passes with a notice when `.ctl/ver.yaml` is absent and `VERCTL_CONFIG` is unset.
 - They fail when `VERCTL_CONFIG` names no file.
 - `check:registry` needs verctl 0.8.6-rc.4 or later.
   On a pull request or a merge group it reads the release workflow's runs and the pull request's labels with `GITHUB_TOKEN`, so the caller grants `actions: read` and `pull-requests: read`.

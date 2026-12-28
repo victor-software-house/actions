@@ -38,13 +38,28 @@ expect '.["update:own"].description' 'Update the crates our crates.io owners pub
 expect '.doc.run' 'cargo +${RUST_NIGHTLY} doc --no-deps --all-features --locked'
 expect '.doc.env.RUSTDOCFLAGS' '--cfg docsrs -D warnings'
 expect '.doc.env.CARGO_TARGET_DIR' 'target/rustdoc'
-versions_guard='if [ -n "${VERCTL_CONFIG:-}" ] && [ ! -f "$VERCTL_CONFIG" ]; then
+versions_discover='if [ -n "${VERCTL_CONFIG:-}" ] && [ ! -f "$VERCTL_CONFIG" ]; then
   echo "VERCTL_CONFIG=$VERCTL_CONFIG names no file" >&2
   exit 1
 fi
-'
+config="${VERCTL_CONFIG:-}"
+if [ -z "$config" ]; then
+  config=.ctl/ver.yaml
+  for candidate in .config/ver.toml .config/ver.yaml .config/ver.yml .config/ver.jsonc .config/ver.json; do
+    if [ -f "$candidate" ]; then
+      config="$candidate"
+      break
+    fi
+  done
+fi
+if [ ! -f "$config" ]; then
+  echo "no $config: this repository declares no releases, nothing to compare"
+  exit 0
+fi
+VERCTL_CONFIG="$config" '
 versions_run=$(yq -p toml -o json -r '.["check:versions"].run' "$src")
-expect '.["check:versions"].run' "$versions_guard${versions_run/check --versions/check fragments served versions}"
+versions_cmd=${versions_run##*$'\n'}
+expect '.["check:versions"].run' "$versions_discover${versions_cmd/check --versions/check fragments served versions}"
 semver_guard='config="${VERCTL_CONFIG:-.ctl/ver.yaml}"
 if [ ! -f "$config" ]; then
   echo "no $config: semver runs verctl'"'"'s ver task, which needs the release config" >&2
