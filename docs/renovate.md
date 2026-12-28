@@ -77,7 +77,8 @@ The shared custom manager uses `github-release-attachments` to update the versio
 ## Supply-chain cooldown and template pins
 
 `renovate/config.yaml` sets `minimumReleaseAge: 3 days` with `internalChecksFilter: strict`, matching Cargo's publish-age cooldown.
-First-party packages and tools matched by `victor-software-house/*`, `@victor-software-house/*`, `github.com/victor-software-house/*`, or a `https://github.com/victor-software-house/**` source URL (including crates.io crates) waive the cooldown and set `ignoreUnstable: false` so prerelease RCs stay current.
+First-party packages matched by `victor-software-house/*`, `@victor-software-house/*`, or `github.com/victor-software-house/*` waive the cooldown and set `ignoreUnstable: false`.
+An explicit `matchDatasources: [crate]` allowlist covers `any-victor`'s crates.io packages the same way without trusting unverified publisher metadata.
 
 Custom regex managers track template pins in `includes/pins.jinja`, `includes/**/mise.toml.jinja`, `includes/*/package.json.jinja`, `template/**/*mise.dev.toml*.jinja`, and `copier.yml`.
 Pins use `{#- renovate: ... -#}` or `# renovate: ...` annotations (`datasource=...`, `tag-commit`, `git-commit`, or `checksum=sha256`).

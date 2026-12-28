@@ -140,13 +140,81 @@ packageRules:
       - /^victor-software-house\//
       - /^@victor-software-house\//
       - /^github\.com\/victor-software-house\//
-      - herdr-sdk
     minimumReleaseAge: null
     ignoreUnstable: false
 
-  - description: First-party crates and packages published under victor-software-house repositories track latest releases including prereleases without waiting 3 days.
-    matchSourceUrls:
-      - https://github.com/victor-software-house/**
+  - description: First-party crates.io packages owned by any-victor track latest releases including prereleases without waiting 3 days.
+    matchDatasources:
+      - crate
+    matchPackageNames:
+      - bok
+      - bok-macros
+      - ctl-agents
+      - ctl-core
+      - ctl-fixture
+      - ctl-forge
+      - ctl-git
+      - ctl-input
+      - ctl-layout
+      - ctl-macros
+      - ctl-term
+      - ctl-text
+      - forkctl
+      - front-matter
+      - herdr-sdk
+      - langdex
+      - lanpad
+      - lanpad-protocol
+      - lanpad-session
+      - lookup
+      - lookup-api-auth
+      - lookup-cli
+      - lookup-core
+      - lookup-exa-api
+      - lookup-firecrawl-api
+      - lookup-mcp
+      - lookup-parallel-api
+      - lookup-perplexity-api
+      - lookup-typesafe-api
+      - nishiki
+      - nishiki-core
+      - nishiki-detect
+      - nishiki-grammars
+      - nishiki-langs
+      - nishiki-render
+      - nishiki-textmate
+      - nishiki-themes
+      - qctl
+      - rawr-app
+      - rawr-cli
+      - rawr-core
+      - rawr-daemon
+      - rawr-rex
+      - shrub
+      - shrub-builtins
+      - shrub-core
+      - shrub-coreutils-builtins
+      - shrub-experimental-builtins
+      - shrub-interactive
+      - shrub-parser
+      - shrub-process
+      - shrub-shell
+      - unixd
+      - unixd-cache
+      - unixd-mcp
+      - unixd-os
+      - unixd-protocol
+      - unixd-secrets
+      - unixd-service
+      - unixd-tokio
+      - verctl
+      - verctl-core
+      - verctl-git
+      - verctl-github
+      - verctl-registry
+      - verctl-release
+      - vsh-serde-saphyr
+      - yamled
     minimumReleaseAge: null
     ignoreUnstable: false
 
