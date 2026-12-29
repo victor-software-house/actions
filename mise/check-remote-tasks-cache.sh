@@ -35,7 +35,7 @@ emit_result() {
 
 [ -n "$cache_dir" ] || { emit_result "false"; exit 0; }
 
-# Collect unique "<abs_cfg>\t<include>" pairs across ancestor active configs.
+# Collect unique "<kind>\t<abs_cfg>\t<include>" triples across ancestor configs.
 pairs_file=$(mktemp)
 trap 'rm -f "$pairs_file"' EXIT
 
@@ -45,9 +45,9 @@ remote_config_dirs "$work_dir" "$repo_root" | while IFS= read -r dir; do
     [ -n "$cfg" ] || continue
     cfg_dir=$(CDPATH='' cd -- "$(dirname -- "$cfg")" 2>/dev/null && pwd -P) || continue
     abs_cfg="$cfg_dir/$(basename -- "$cfg")"
-    extract_remote_includes_from_file "$cfg" | while IFS= read -r inc; do
+    extract_typed_remote_includes_from_file "$cfg" | while IFS="$(printf '\t')" read -r kind inc; do
       [ -n "$inc" ] || continue
-      printf '%s\t%s\n' "$abs_cfg" "$inc"
+      printf '%s\t%s\t%s\n' "$kind" "$abs_cfg" "$inc"
     done
   done
 done | LC_ALL=C sort -u >"$pairs_file"
@@ -95,9 +95,10 @@ has_config_include_cached() {
 }
 
 all_includes_cached() {
-  while IFS="$(printf '\t')" read -r _aic_cfg _aic_inc; do
+  while IFS="$(printf '\t')" read -r _aic_kind _aic_cfg _aic_inc; do
     [ -n "$_aic_inc" ] || continue
-    if has_config_include_cached "$_aic_cfg" "$_aic_inc"; then
+    if [ "$_aic_kind" = "config" ]; then
+      has_config_include_cached "$_aic_cfg" "$_aic_inc" || return 1
       continue
     fi
     case "$_aic_inc" in
@@ -128,13 +129,23 @@ if all_includes_cached; then
 fi
 
 # Populate remaining catalogs (such as oci::, zip::, mutable git::, or config
-# includes) once via mise before the final completeness check.
+# includes) once via mise within a 60s bound before the final check.
 if command -v mise >/dev/null 2>&1; then
-  (cd "$work_dir" && mise tasks ls >/dev/null 2>&1) || true
+  if command -v timeout >/dev/null 2>&1; then
+    (cd "$work_dir" && timeout 60 mise tasks ls >/dev/null 2>&1) ||
+      printf 'Remote task cache warm-up failed or timed out\n' >&2
+  elif command -v gtimeout >/dev/null 2>&1; then
+    (cd "$work_dir" && gtimeout 60 mise tasks ls >/dev/null 2>&1) ||
+      printf 'Remote task cache warm-up failed or timed out\n' >&2
+  else
+    (cd "$work_dir" && mise tasks ls >/dev/null 2>&1) ||
+      printf 'Remote task cache warm-up failed\n' >&2
+  fi
 fi
 
 if all_includes_cached; then
   emit_result "true"
 else
+  printf 'Remote task catalogs remain incomplete after warm-up; skipping cache save\n' >&2
   emit_result "false"
 fi

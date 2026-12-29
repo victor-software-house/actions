@@ -30,10 +30,10 @@ $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($dir in (Get-RemoteConfigDirs -WorkDir $workDir -RepoRoot $repoRoot)) {
     foreach ($cfg in (Get-ActiveConfigsInDir -Dir $dir -OsSuffix 'windows' -MiseEnvList $miseEnvList)) {
         $absCfg = [IO.Path]::GetFullPath($cfg)
-        foreach ($inc in (Get-RemoteIncludesFromFile -FilePath $cfg)) {
-            $dedupKey = "$absCfg`0$inc"
+        foreach ($item in (Get-TypedRemoteIncludesFromFile -FilePath $cfg)) {
+            $dedupKey = "$($item.Kind)`0$absCfg`0$($item.Include)"
             if ($seen.Add($dedupKey)) {
-                $pairs.Add([pscustomobject]@{ Config = $absCfg; Include = $inc })
+                $pairs.Add([pscustomobject]@{ Kind = $item.Kind; Config = $absCfg; Include = $item.Include })
             }
         }
     }
@@ -86,7 +86,8 @@ function Test-ConfigIncludeCached {
 function Test-AllIncludesCached {
     foreach ($pair in $pairs) {
         $inc = $pair.Include
-        if (Test-ConfigIncludeCached -AbsConfig $pair.Config -Ref $inc) {
+        if ($pair.Kind -eq 'config') {
+            if (-not (Test-ConfigIncludeCached -AbsConfig $pair.Config -Ref $inc)) { return $false }
             continue
         }
         if ($inc.StartsWith('git::')) {
@@ -115,16 +116,36 @@ if (Test-AllIncludesCached) {
     exit 0
 }
 
-if (Get-Command mise -ErrorAction SilentlyContinue) {
-    Push-Location $workDir
+$miseCmd = Get-Command mise -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($null -ne $miseCmd) {
+    $psi = [Diagnostics.ProcessStartInfo]::new($miseCmd.Source)
+    $psi.Arguments = 'tasks ls'
+    $psi.WorkingDirectory = [IO.Path]::GetFullPath($workDir)
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.UseShellExecute = $false
+    $proc = $null
     try {
-        & mise tasks ls *> $null
+        $proc = [Diagnostics.Process]::Start($psi)
+        $proc.BeginOutputReadLine()
+        $proc.BeginErrorReadLine()
+        if (-not $proc.WaitForExit(60000)) {
+            try { $proc.Kill($true) } catch {}
+            [Console]::Error.WriteLine('Remote task cache warm-up timed out')
+        } elseif ($proc.ExitCode -ne 0) {
+            [Console]::Error.WriteLine('Remote task cache warm-up failed')
+        }
     } catch {
-        # Best-effort warm-up; completeness check below decides whether to save.
+        [Console]::Error.WriteLine('Remote task cache warm-up failed')
     } finally {
-        Pop-Location
+        if ($null -ne $proc) { $proc.Dispose() }
     }
 }
 
-Write-HasFiles $(if (Test-AllIncludesCached) { 'true' } else { 'false' })
+if (Test-AllIncludesCached) {
+    Write-HasFiles 'true'
+} else {
+    [Console]::Error.WriteLine('Remote task catalogs remain incomplete after warm-up; skipping cache save')
+    Write-HasFiles 'false'
+}
 exit 0

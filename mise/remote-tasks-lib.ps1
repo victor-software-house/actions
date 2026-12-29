@@ -104,25 +104,31 @@ function Get-ActiveConfigsInDir {
     return $list
 }
 
-function Get-RemoteIncludesFromFile {
+function Get-TypedRemoteIncludesFromFile {
     param([string]$FilePath)
     if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) { return @() }
-    $out = [Collections.Generic.List[string]]::new()
+    $out = [Collections.Generic.List[object]]::new()
     $state = 'normal'
     $buf = [Text.StringBuilder]::new()
     $trimWs = $false
     $firstNl = $false
+    $inTopLevel = $true
+    $bracketDepth = 0
 
     $emit = {
         param([string]$val)
         if ($val -match '[\r\n\s]') { return }
         if ($val -match '^git::.*//' -or $val -match '^oci::' -or $val -match '^zip::https?://') {
-            $out.Add($val)
+            $kind = if ($inTopLevel) { 'config' } else { 'task' }
+            $out.Add([pscustomobject]@{ Kind = $kind; Include = $val })
         }
     }
 
     foreach ($rawLine in [IO.File]::ReadLines($FilePath)) {
         $line = $rawLine.TrimEnd("`r")
+        if ($state -eq 'normal' -and $bracketDepth -eq 0 -and $line -match '^[ \t]*\[') {
+            $inTopLevel = $false
+        }
         $n = $line.Length
         $i = 0
         if ($state -eq 'ml_basic' -or $state -eq 'ml_literal') {
@@ -136,6 +142,8 @@ function Get-RemoteIncludesFromFile {
             $c = $line[$i]
             if ($state -eq 'normal') {
                 if ($c -eq '#') { break }
+                if ($c -eq '[') { $bracketDepth++; $i++; continue }
+                if ($c -eq ']') { if ($bracketDepth -gt 0) { $bracketDepth-- }; $i++; continue }
                 if ($i + 2 -lt $n -and $line.Substring($i, 3) -eq '"""') {
                     $state = 'ml_basic'
                     [void]$buf.Clear()
@@ -237,6 +245,11 @@ function Get-RemoteIncludesFromFile {
     return $out
 }
 
+function Get-RemoteIncludesFromFile {
+    param([string]$FilePath)
+    return @((Get-TypedRemoteIncludesFromFile -FilePath $FilePath) | ForEach-Object { $_.Include })
+}
+
 function Get-RemoteIncludes {
     param(
         [string]$WorkDir,
@@ -249,6 +262,26 @@ function Get-RemoteIncludes {
         foreach ($cfg in (Get-ActiveConfigsInDir -Dir $dir -OsSuffix $OsSuffix -MiseEnvList $MiseEnvList)) {
             foreach ($inc in (Get-RemoteIncludesFromFile -FilePath $cfg)) {
                 [void]$set.Add($inc)
+            }
+        }
+    }
+    return [string[]]($set | Sort-Object -CaseSensitive)
+}
+
+function Get-RemoteTaskIncludes {
+    param(
+        [string]$WorkDir,
+        [string]$RepoRoot,
+        [string]$OsSuffix,
+        [string]$MiseEnvList
+    )
+    $set = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($dir in (Get-RemoteConfigDirs -WorkDir $WorkDir -RepoRoot $RepoRoot)) {
+        foreach ($cfg in (Get-ActiveConfigsInDir -Dir $dir -OsSuffix $OsSuffix -MiseEnvList $MiseEnvList)) {
+            foreach ($item in (Get-TypedRemoteIncludesFromFile -FilePath $cfg)) {
+                if ($item.Kind -eq 'task') {
+                    [void]$set.Add($item.Include)
+                }
             }
         }
     }

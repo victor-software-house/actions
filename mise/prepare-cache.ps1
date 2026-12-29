@@ -119,10 +119,11 @@ if (-not $cacheKeyInput) {
 
 $remoteTasksCacheDir = Resolve-MiseCacheDir
 $remoteIncludes = Get-RemoteIncludes -WorkDir $workDir -RepoRoot $repoRoot -OsSuffix $osSuffix -MiseEnvList $miseEnvList
+$remoteTaskIncludes = Get-RemoteTaskIncludes -WorkDir $workDir -RepoRoot $repoRoot -OsSuffix $osSuffix -MiseEnvList $miseEnvList
 $utcDay = if ($env:MISE_REMOTE_TASKS_UTC_DAY) { $env:MISE_REMOTE_TASKS_UTC_DAY } else { [DateTime]::UtcNow.ToString('yyyy-MM-dd') }
 $remoteTasksCacheKey = Get-RemoteTasksCacheKey -OsSuffix $osSuffix -Includes $remoteIncludes -UtcDay $utcDay
 $hasPinnedGitHubGitTasks = 'false'
-foreach ($inc in $remoteIncludes) {
+foreach ($inc in $remoteTaskIncludes) {
     if ($null -ne (Parse-PinnedGitHubGitInclude -Entry $inc)) {
         $hasPinnedGitHubGitTasks = 'true'
         break

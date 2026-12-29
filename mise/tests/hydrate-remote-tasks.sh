@@ -276,16 +276,38 @@ includes = [
   "oci::{oci_ref}",
 ]
 ''')
-    # Stub `mise` to populate oci:: and config-includes on `mise tasks ls`.
+    # Stub `mise` to require `tasks ls` and populate oci:: + config-includes.
     stub_bin = tmp / "stub-bin"
     stub_bin.mkdir(exist_ok=True)
     stub_mise = stub_bin / "mise"
     stub_mise.write_text(f"""#!/bin/sh
+[ "$1" = "tasks" ] && [ "$2" = "ls" ] || exit 1
 mkdir -p "{cache_dir}/remote-oci-tasks-cache/{oci_key}" "{cache_dir}/config-includes"
 printf 'ok\\n' >"{cache_dir}/remote-oci-tasks-cache/{oci_key}/task.sh"
 printf '[env]\\n' >"{cache_dir}/config-includes/{cfg_key}.toml"
 """)
     stub_mise.chmod(0o755)
+    # Even if repo-a is in remote-git-tasks-cache, a top-level include pointing at
+    # repo-a MUST still require its config-includes/<key>.toml file.
+    (proj / "mise.toml").write_text(f'''include = ["git::https://github.com/vsh/repo-a.git//tasks/hello.toml?ref={sha_a}"]
+[settings]
+experimental = true
+[task_config]
+includes = ["git::https://github.com/vsh/repo-a.git//tasks/hello.toml?ref={sha_a}"]
+''')
+    chk_cfg_missing = subprocess.run(["sh", check_script], env=no_mise_env, capture_output=True, text=True, check=True)
+    assert chk_cfg_missing.stdout.strip() == "false", f"expected false when top-level config include missing, got {chk_cfg_missing.stdout!r}"
+
+    # Now restore the oci:: + cfg-frag config and prove warm-up succeeds.
+    (proj / "mise.toml").write_text(f'''include = ["{cfg_inc}"]
+[settings]
+experimental = true
+[task_config]
+includes = [
+  "git::https://github.com/vsh/repo-a.git//tasks/hello.toml?ref={sha_a}",
+  "oci::{oci_ref}",
+]
+''')
     warm_env = {**env, "PATH": f"{stub_bin}:/usr/bin:/bin"}
     chk_warmed = subprocess.run(["sh", check_script], env=warm_env, capture_output=True, text=True, check=True)
     assert chk_warmed.stdout.strip() == "true", f"expected true after warm-up, got {chk_warmed.stdout!r}"

@@ -12,7 +12,7 @@ $miseEnvList = if ($env:INPUT_MISE_ENV) { $env:INPUT_MISE_ENV } elseif ($env:MIS
 $cacheDir = Resolve-MiseCacheDir
 $gitCacheRoot = Join-Path $cacheDir 'remote-git-tasks-cache'
 
-$includes = Get-RemoteIncludes -WorkDir $workDir -RepoRoot $repoRoot -OsSuffix 'windows' -MiseEnvList $miseEnvList
+$includes = Get-RemoteTaskIncludes -WorkDir $workDir -RepoRoot $repoRoot -OsSuffix 'windows' -MiseEnvList $miseEnvList
 if (-not $includes -or $includes.Count -eq 0) { exit 0 }
 
 $parsed = [Collections.Generic.List[object]]::new()

@@ -150,28 +150,35 @@ active_configs_in_dir() {
   fi
 }
 
-# Extract remote include string literals (git::, oci::, zip::) from a TOML file.
-# Supports comments, single/double quoted strings, and multiline """/''' strings
-# including TOML line-ending backslash continuation trimming.
-extract_remote_includes_from_file() {
+# Extract typed remote include string literals (`git::`, `oci::`, `zip::`) from
+# a TOML file as `<kind>\t<url>`, where `<kind>` is `config` before the first
+# top-level `[table]` header and `task` afterwards. Supports comments, single
+# and double quoted strings, and multiline `"""`/`'''` strings with line-ending
+# backslash continuation trimming.
+extract_typed_remote_includes_from_file() {
   file="$1"
   [ -f "$file" ] || return 0
   awk '
     function emit(val) {
       if (val ~ /\n/ || val ~ /\r/ || val ~ /[[:space:]]/) return
       if (val ~ /^git::.*\/\// || val ~ /^oci::/ || val ~ /^zip::https?:\/\//) {
-        print val
+        printf "%s\t%s\n", (in_top_level ? "config" : "task"), val
       }
     }
     BEGIN {
       state = "normal"
       buf = ""
       trim_ws = 0
+      in_top_level = 1
+      bracket_depth = 0
       sq = sprintf("%c", 39)
     }
     {
       line = $0
       sub(/\r$/, "", line)
+      if (state == "normal" && bracket_depth == 0 && line ~ /^[ \t]*\[/) {
+        in_top_level = 0
+      }
       n = length(line)
       i = 1
       if (state == "ml_basic" || state == "ml_literal") {
@@ -186,6 +193,14 @@ extract_remote_includes_from_file() {
         if (state == "normal") {
           if (c == "#") {
             break
+          } else if (c == "[") {
+            bracket_depth++
+            i++
+            continue
+          } else if (c == "]") {
+            if (bracket_depth > 0) bracket_depth--
+            i++
+            continue
           } else if (substr(line, i, 3) == "\"\"\"") {
             state = "ml_basic"
             buf = ""
@@ -286,6 +301,10 @@ extract_remote_includes_from_file() {
   ' "$file"
 }
 
+extract_remote_includes_from_file() {
+  extract_typed_remote_includes_from_file "$1" | cut -f2-
+}
+
 # Collect sorted, deduplicated remote task/config includes across ancestor configs.
 collect_remote_includes() {
   wd="$1"
@@ -297,6 +316,21 @@ collect_remote_includes() {
     active_configs_in_dir "$dir" "$os_suf" "$env_csv" | while IFS= read -r cfg; do
       [ -n "$cfg" ] || continue
       extract_remote_includes_from_file "$cfg"
+    done
+  done | LC_ALL=C sort -u
+}
+
+# Collect sorted, deduplicated task-only remote includes across ancestor configs.
+collect_remote_task_includes() {
+  wd="$1"
+  repo_root="$2"
+  os_suf="$3"
+  env_csv="$4"
+  remote_config_dirs "$wd" "$repo_root" | while IFS= read -r dir; do
+    [ -n "$dir" ] || continue
+    active_configs_in_dir "$dir" "$os_suf" "$env_csv" | while IFS= read -r cfg; do
+      [ -n "$cfg" ] || continue
+      extract_typed_remote_includes_from_file "$cfg" | awk -F '\t' '$1 == "task" { print $2 }'
     done
   done | LC_ALL=C sort -u
 }
