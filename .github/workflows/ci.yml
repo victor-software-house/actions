@@ -64,8 +64,6 @@ jobs:
       - name: Set up mbx with the remote cache
         uses: ./mbx-cache
         with:
-          endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
-          key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
           ttl-minutes: 10
       - name: Show the remote cache
         run: mbx doctor

@@ -1,8 +1,9 @@
 # mbx-cache action
 
 Sets up [mbx](https://mr-boxington.jdx.dev) with the organization's remote cache, an R2 bucket.
-The release mirror signs short-lived credentials for it, scoped to the calling repository.
+The release mirror signs short-lived credentials for it over `edge-relay` mTLS, scoped to the calling repository.
 Use it in place of `jdx/mr-boxington-action`.
+No mirror secrets are required:
 
 ```yaml
 permissions:
@@ -11,14 +12,12 @@ permissions:
 steps:
   - uses: victor-software-house/actions/mbx-cache@<commit> # main, <date>
     with:
-      endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
-      key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
       ttl-minutes: 120
 ```
 
 ## Steps
 
-1. The [r2-credentials](../r2-credentials/README.md) action exchanges the job's OIDC token at `<endpoint>/mbx/credentials` for credentials to the repository's own prefix in the bucket.
+1. The [r2-credentials](../r2-credentials/README.md) action ensures `edge-relay` is running for `<endpoint>` (`https://releases.vsh.dev` by default) and requests credentials at `<endpoint>/mbx/credentials` over mTLS for the repository's own prefix in the bucket.
    They are read-write only on a default-branch `push` or `merge_group` run, and read-only on every other event.
 2. It exports `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` and the `MBX_REMOTE_*` settings for later steps.
    With `read-write` it also exports `MBX_REMOTE_TRUST_WRITES=true`.
@@ -30,8 +29,8 @@ steps:
 mbx comes from the releases of `victor-software-house/mr-boxington`.
 Its S3 backend defaults blobs to zstd level 3 (`Content-Encoding: zstd`) under canonical layout `v1`, probes with `HEAD` before compressing or sending create-only writes so existing objects cost zero Class A writes, and renews lifecycle age after 24 hours.
 
-A job with no OIDC token, an empty `endpoint`, or no complete answer from the mirror gets a warning, and mbx builds with its local store only.
-A fork's pull request gets neither secret nor OIDC token, so it builds locally.
+A job with no OIDC token, an empty `endpoint`, an inactive relay, or no complete answer from the mirror gets a warning, and mbx builds with its local store only.
+A fork's pull request gets no OIDC token, so it builds locally.
 
 The credentials cannot be renewed, so `ttl-minutes` must outlast the job.
 mbx reads only `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`, so the action replaces any AWS credentials an earlier step set.
@@ -42,8 +41,7 @@ Every later step of the job can read them; they reach only the repository's own 
 
 | Input | Default | Meaning |
 |:--|:--|:--|
-| `endpoint` | required | The release mirror's address, from an organization secret; empty builds locally |
-| `key` | empty | The key in the user name of the job's mirror login |
+| `endpoint` | `https://releases.vsh.dev` | Base URL of the edge issuer for the release mirror; set to empty to build locally |
 | `ttl-minutes` | required | How long the credentials last, from 10 to 360 |
 | `generation` | empty | Optional cache generation appended after the repository id; a new one starts an empty namespace |
 | `version` | `2.6.1-vsh.1` | The `victor-software-house/mr-boxington` release mr-boxington-action installs; an upstream mbx version names no release there |
