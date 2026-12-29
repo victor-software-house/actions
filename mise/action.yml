@@ -281,17 +281,11 @@ runs:
         && steps.prepare.outputs.remote_tasks_cache_key != ''
       shell: sh
       env:
+        WORK_DIR: ${{ inputs.working_directory }}
+        INPUT_MISE_ENV: ${{ inputs.mise_env }}
+        RUNNER_OS: ${{ runner.os }}
         REMOTE_CACHE_DIR: ${{ steps.prepare.outputs.remote_tasks_cache_dir }}
-      run: |
-        has_files="false"
-        for sub in remote-git-tasks-cache remote-oci-tasks-cache remote-zip-tasks-cache config-includes; do
-          dir="$REMOTE_CACHE_DIR/$sub"
-          if [ -d "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
-            has_files="true"
-            break
-          fi
-        done
-        printf 'has_files=%s\n' "$has_files" >>"$GITHUB_OUTPUT"
+      run: sh "${{ github.action_path }}/check-remote-tasks-cache.sh"
 
     - name: Check remote tasks cache contents (Windows)
       id: check-remote-tasks-win
@@ -303,17 +297,11 @@ runs:
         && steps.prepare-win.outputs.remote_tasks_cache_key != ''
       shell: pwsh
       env:
+        WORK_DIR: ${{ inputs.working_directory }}
+        INPUT_MISE_ENV: ${{ inputs.mise_env }}
+        RUNNER_OS: ${{ runner.os }}
         REMOTE_CACHE_DIR: ${{ steps.prepare-win.outputs.remote_tasks_cache_dir }}
-      run: |
-        $hasFiles = 'false'
-        foreach ($sub in @('remote-git-tasks-cache', 'remote-oci-tasks-cache', 'remote-zip-tasks-cache', 'config-includes')) {
-          $dir = Join-Path $env:REMOTE_CACHE_DIR $sub
-          if ((Test-Path -LiteralPath $dir -PathType Container) -and (Get-ChildItem -LiteralPath $dir -Force | Select-Object -First 1)) {
-            $hasFiles = 'true'
-            break
-          }
-        }
-        [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "has_files=$hasFiles`n", [Text.UTF8Encoding]::new($false))
+      run: '& "$env:GITHUB_ACTION_PATH/check-remote-tasks-cache.ps1"'
 
     - name: Save remote tasks cache
       if: >-

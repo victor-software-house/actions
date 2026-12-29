@@ -15,7 +15,7 @@ hash_stdin() {
 # Resolve mise's cache directory matching crates/mise-util/src/env.rs:
 # MISE_CACHE_DIR -> XDG_CACHE_HOME/mise -> platform default.
 resolve_mise_cache_dir() {
-  target_os="${1:-}"
+  _rmcd_target_os="${1:-}"
   if [ -n "${MISE_CACHE_DIR:-}" ]; then
     printf '%s\n' "$MISE_CACHE_DIR"
     return 0
@@ -24,12 +24,14 @@ resolve_mise_cache_dir() {
     printf '%s/mise\n' "${XDG_CACHE_HOME%/}"
     return 0
   fi
-  case "$target_os" in
+  _rmcd_home="${HOME:-}"
+  [ -n "$_rmcd_home" ] || return 0
+  case "$_rmcd_target_os" in
     macOS|macos|Darwin)
-      printf '%s/Library/Caches/mise\n' "${HOME%/}"
+      printf '%s/Library/Caches/mise\n' "${_rmcd_home%/}"
       ;;
     *)
-      printf '%s/.cache/mise\n' "${HOME%/}"
+      printf '%s/.cache/mise\n' "${_rmcd_home%/}"
       ;;
   esac
 }

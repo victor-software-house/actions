@@ -9,6 +9,7 @@ set -eu
 repo_root=$(pwd)
 prepare_script="$repo_root/mise/prepare-cache.sh"
 hydrate_script="$repo_root/mise/hydrate-remote-tasks.sh"
+check_script="$repo_root/mise/check-remote-tasks-cache.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -109,12 +110,21 @@ env -i PATH="$PATH" HOME="$tmp/home" GITHUB_WORKSPACE="$plain" GITHUB_OUTPUT="$o
 [ -z "$(sed -n 's/^remote_tasks_cache_key=//p' "$out_plain")" ] || { echo "FAIL case 2b: plain repo must emit empty remote_tasks_cache_key" >&2; exit 1; }
 [ "$(sed -n 's/^has_pinned_github_git_tasks=//p' "$out_plain")" = "false" ] || { echo "FAIL case 2b: plain repo must emit false" >&2; exit 1; }
 
-# 3. End-to-end hydration against local mock mirror + fallback + symlink escape + offline mise execution.
-python3 - "$hydrate_script" "$tmp" <<'PY'
+# 2c. Unset HOME (as under `env -i` on Linux dash) must succeed cleanly with empty remote_tasks_cache_key.
+out_nohome="$tmp/out-nohome"
+: >"$out_nohome"
+env -i PATH="$PATH" GITHUB_WORKSPACE="$mono" GITHUB_OUTPUT="$out_nohome" \
+  WORK_DIR="$mono" RUNNER_OS=Linux MISE_ENV=ci sh "$prepare_script" >/dev/null
+[ -z "$(sed -n 's/^remote_tasks_cache_dir=//p' "$out_nohome")" ] || { echo "FAIL case 2c: expected empty dir without HOME" >&2; exit 1; }
+[ -z "$(sed -n 's/^remote_tasks_cache_key=//p' "$out_nohome")" ] || { echo "FAIL case 2c: expected empty key without HOME" >&2; exit 1; }
+
+# 3. End-to-end hydration against local mock mirror + fallback + symlink escape + completeness check + offline mise execution.
+python3 - "$hydrate_script" "$check_script" "$tmp" <<'PY'
 import base64, hashlib, http.server, io, os, pathlib, subprocess, sys, tarfile, threading
 
 hydrate_script = sys.argv[1]
-tmp = pathlib.Path(sys.argv[2])
+check_script = sys.argv[2]
+tmp = pathlib.Path(sys.argv[3])
 
 def make_tar_gz(top_dir: str, files: dict[str, tuple[bytes, int]], symlinks: dict[str, str] | None = None) -> bytes:
     buf = io.BytesIO()
@@ -245,13 +255,21 @@ includes = [
     after_b = sum(1 for p, _ in fallback_seen if "repo-b" in p)
     assert after_a == before_a and after_b == before_b, "re-hydration should skip already-cached entries"
 
-    # Prove real `mise` loads BOTH hydrated checkouts completely offline.
-    if subprocess.run(["sh", "-c", "command -v mise >/dev/null"]).returncode == 0:
-        (proj / "mise.toml").write_text(f'''[settings]
+    # Completeness check must refuse partial cache (repo-missing and repo-evil are missing).
+    chk_partial = subprocess.run(["sh", check_script], env=env, capture_output=True, text=True, check=True)
+    assert chk_partial.stdout.strip() == "false", f"expected false for partial cache, got {chk_partial.stdout!r}"
+
+    # Remove the failing includes so only repo-a + repo-b remain, and prove completeness check returns true.
+    (proj / "mise.toml").write_text(f'''[settings]
 experimental = true
 [task_config]
 includes = ["git::https://github.com/vsh/repo-a.git//tasks/hello.toml?ref={sha_a}"]
 ''')
+    chk_complete = subprocess.run(["sh", check_script], env=env, capture_output=True, text=True, check=True)
+    assert chk_complete.stdout.strip() == "true", f"expected true for complete cache, got {chk_complete.stdout!r}"
+
+    # Prove real `mise` loads BOTH hydrated checkouts completely offline.
+    if subprocess.run(["sh", "-c", "command -v mise >/dev/null"]).returncode == 0:
         empty_cfg = tmp / "empty.toml"
         empty_cfg.write_text("")
         mise_env = {

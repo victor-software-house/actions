@@ -314,9 +314,10 @@ fi
 
 remote_tasks_cache_dir=$(resolve_mise_cache_dir "$runner_os")
 remote_includes=$(collect_remote_includes "$work_dir" "$repo_root" "$os_suffix" "$mise_env_list")
-remote_tasks_cache_key=$(remote_tasks_cache_key_for_includes "$os_suffix" "$remote_includes" "${MISE_REMOTE_TASKS_UTC_DAY:-}")
+remote_tasks_cache_key=""
 has_pinned_github_git_tasks="false"
-if [ -n "$remote_includes" ]; then
+if [ -n "$remote_tasks_cache_dir" ] && [ -n "$remote_includes" ]; then
+  remote_tasks_cache_key=$(remote_tasks_cache_key_for_includes "$os_suffix" "$remote_includes" "${MISE_REMOTE_TASKS_UTC_DAY:-}")
   while IFS= read -r inc; do
     [ -n "$inc" ] || continue
     if parse_pinned_github_git_include "$inc" >/dev/null; then

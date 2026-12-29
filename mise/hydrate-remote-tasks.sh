@@ -27,6 +27,7 @@ case "$runner_os" in
 esac
 
 cache_dir=$(resolve_mise_cache_dir "$runner_os")
+[ -n "$cache_dir" ] || exit 0
 git_cache_root="$cache_dir/remote-git-tasks-cache"
 
 includes=$(collect_remote_includes "$work_dir" "$repo_root" "$os_suffix" "$mise_env_list")

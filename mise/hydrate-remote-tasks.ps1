@@ -30,12 +30,17 @@ function Test-ExtractedPath {
         [string]$Root,
         [string]$RelPath
     )
-    $full = Join-Path $Root ($RelPath -replace '/', '\')
-    if (-not (Test-Path -LiteralPath $full)) { return $false }
-    $item = Get-Item -LiteralPath $full -Force
-    if ($item.LinkType) { return $false }
+    if (-not (Test-Path -LiteralPath $Root -PathType Container)) { return $false }
+    $current = $Root
+    foreach ($segment in $RelPath.Split('/')) {
+        if (-not $segment -or $segment -eq '.' -or $segment -eq '..') { return $false }
+        $current = Join-Path $current $segment
+        if (-not (Test-Path -LiteralPath $current)) { return $false }
+        $item = Get-Item -LiteralPath $current -Force
+        if ($item.LinkType) { return $false }
+    }
     $rootFull = [IO.Path]::GetFullPath($Root).TrimEnd('\')
-    $targetFull = [IO.Path]::GetFullPath($full)
+    $targetFull = [IO.Path]::GetFullPath($current)
     return ($targetFull -eq $rootFull -or $targetFull.StartsWith("$rootFull\", [StringComparison]::OrdinalIgnoreCase))
 }
 
@@ -130,3 +135,6 @@ foreach ($group in $groups) {
         Write-Output "Hydrated remote git task cache for $($first.Owner)/$($first.Repo)@$shortSha via GitHub archive"
     }
 }
+
+# Hydration is best-effort: do not leak a failed native curl/tar exit code to the step.
+exit 0
