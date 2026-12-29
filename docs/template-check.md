@@ -6,7 +6,7 @@ It fails when the newest tag of the repository's Copier template would change th
 ## Caller
 
 The caller runs on pull requests, merge queue entries and daily.
-It passes the release mirror's address and CI key for the [mise action](../mise/README.md), and the template-reader App's private key:
+It grants `id-token: write` for the [mise action](../mise/README.md) (`edge-relay` mTLS), and passes the template-reader App's private key:
 
 ```yaml
 on:
@@ -23,8 +23,6 @@ jobs:
       id-token: write
       issues: write
     secrets:
-      RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
-      RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
       TEMPLATES_APP_PRIVATE_KEY: ${{ secrets.TEMPLATES_APP_PRIVATE_KEY }}
 ```
 
