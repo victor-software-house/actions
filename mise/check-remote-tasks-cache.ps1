@@ -1,6 +1,7 @@
-# Verifies that every discovered remote task include (`git::`, `oci::`, `zip::`)
-# is present on disk inside mise's remote task cache before saving the cache on
-# Windows runners.
+# Verifies that every discovered remote include (`git::`, `oci::`, `zip::`) is
+# present inside mise's cache before saving on Windows runners. When any
+# catalog is still missing after pre-hydration, runs `mise tasks ls` once so
+# mise populates the remaining catalogs before checking again.
 $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'remote-tasks-lib.ps1')
@@ -24,8 +25,21 @@ if (-not $cacheDir) {
     exit 0
 }
 
-$includes = Get-RemoteIncludes -WorkDir $workDir -RepoRoot $repoRoot -OsSuffix 'windows' -MiseEnvList $miseEnvList
-if (-not $includes -or $includes.Count -eq 0) {
+$pairs = [Collections.Generic.List[object]]::new()
+$seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($dir in (Get-RemoteConfigDirs -WorkDir $workDir -RepoRoot $repoRoot)) {
+    foreach ($cfg in (Get-ActiveConfigsInDir -Dir $dir -OsSuffix 'windows' -MiseEnvList $miseEnvList)) {
+        $absCfg = [IO.Path]::GetFullPath($cfg)
+        foreach ($inc in (Get-RemoteIncludesFromFile -FilePath $cfg)) {
+            $dedupKey = "$absCfg`0$inc"
+            if ($seen.Add($dedupKey)) {
+                $pairs.Add([pscustomobject]@{ Config = $absCfg; Include = $inc })
+            }
+        }
+    }
+}
+
+if ($pairs.Count -eq 0) {
     Write-HasFiles 'false'
     exit 0
 }
@@ -59,34 +73,58 @@ function Test-GitIncludeCached {
     return (Test-Path -LiteralPath $target)
 }
 
-$allPresent = 'true'
-foreach ($inc in $includes) {
-    if ($inc.StartsWith('git::')) {
-        if (-not (Test-GitIncludeCached -Entry $inc)) {
-            $allPresent = 'false'
-            break
+function Test-ConfigIncludeCached {
+    param(
+        [string]$AbsConfig,
+        [string]$Ref
+    )
+    $key = Get-Sha256Hex -Text "$AbsConfig`n$Ref"
+    $target = Join-Path (Join-Path $cacheDir 'config-includes') "$key.toml"
+    return (Test-Path -LiteralPath $target -PathType Leaf)
+}
+
+function Test-AllIncludesCached {
+    foreach ($pair in $pairs) {
+        $inc = $pair.Include
+        if (Test-ConfigIncludeCached -AbsConfig $pair.Config -Ref $inc) {
+            continue
         }
-    } elseif ($inc.StartsWith('oci::')) {
-        $ociRef = $inc.Substring(5)
-        $ociKey = Get-Sha256Hex -Text $ociRef
-        $ociDir = Join-Path (Join-Path $cacheDir 'remote-oci-tasks-cache') $ociKey
-        if (-not ((Test-Path -LiteralPath $ociDir -PathType Container) -and (Get-ChildItem -LiteralPath $ociDir -Force | Select-Object -First 1))) {
-            $allPresent = 'false'
-            break
+        if ($inc.StartsWith('git::')) {
+            if (-not (Test-GitIncludeCached -Entry $inc)) { return $false }
+        } elseif ($inc.StartsWith('oci::')) {
+            $ociKey = Get-Sha256Hex -Text $inc.Substring(5)
+            $ociDir = Join-Path (Join-Path $cacheDir 'remote-oci-tasks-cache') $ociKey
+            if (-not ((Test-Path -LiteralPath $ociDir -PathType Container) -and (Get-ChildItem -LiteralPath $ociDir -Force | Select-Object -First 1))) {
+                return $false
+            }
+        } elseif ($inc.StartsWith('zip::')) {
+            $zipKey = Get-Sha256Hex -Text $inc.Substring(5)
+            $zipDir = Join-Path (Join-Path $cacheDir 'remote-zip-tasks-cache') $zipKey
+            if (-not ((Test-Path -LiteralPath $zipDir -PathType Container) -and (Get-ChildItem -LiteralPath $zipDir -Force | Select-Object -First 1))) {
+                return $false
+            }
+        } else {
+            return $false
         }
-    } elseif ($inc.StartsWith('zip::')) {
-        $zipUrl = $inc.Substring(5)
-        $zipKey = Get-Sha256Hex -Text $zipUrl
-        $zipDir = Join-Path (Join-Path $cacheDir 'remote-zip-tasks-cache') $zipKey
-        if (-not ((Test-Path -LiteralPath $zipDir -PathType Container) -and (Get-ChildItem -LiteralPath $zipDir -Force | Select-Object -First 1))) {
-            $allPresent = 'false'
-            break
-        }
-    } else {
-        $allPresent = 'false'
-        break
+    }
+    return $true
+}
+
+if (Test-AllIncludesCached) {
+    Write-HasFiles 'true'
+    exit 0
+}
+
+if (Get-Command mise -ErrorAction SilentlyContinue) {
+    Push-Location $workDir
+    try {
+        & mise tasks ls *> $null
+    } catch {
+        # Best-effort warm-up; completeness check below decides whether to save.
+    } finally {
+        Pop-Location
     }
 }
 
-Write-HasFiles $allPresent
+Write-HasFiles $(if (Test-AllIncludesCached) { 'true' } else { 'false' })
 exit 0

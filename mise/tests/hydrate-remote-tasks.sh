@@ -256,16 +256,47 @@ includes = [
     assert after_a == before_a and after_b == before_b, "re-hydration should skip already-cached entries"
 
     # Completeness check must refuse partial cache (repo-missing and repo-evil are missing).
-    chk_partial = subprocess.run(["sh", check_script], env=env, capture_output=True, text=True, check=True)
+    # Pass PATH without mise so the warm-up probe does not contact real github.com here.
+    no_mise_env = {**env, "PATH": "/usr/bin:/bin"}
+    chk_partial = subprocess.run(["sh", check_script], env=no_mise_env, capture_output=True, text=True, check=True)
     assert chk_partial.stdout.strip() == "false", f"expected false for partial cache, got {chk_partial.stdout!r}"
 
-    # Remove the failing includes so only repo-a + repo-b remain, and prove completeness check returns true.
+    # Verify config-includes and oci:: warm-up paths in check-remote-tasks-cache.sh.
+    oci_ref = f"ghcr.io/vsh/tasks-demo@sha256:{'1' * 64}"
+    oci_key = hashlib.sha256(oci_ref.encode()).hexdigest()
+    cfg_inc = f"git::https://github.com/vsh/cfg-frag.git//frag.toml?ref={'2' * 40}"
+    cfg_abs = str((proj / "mise.toml").resolve())
+    cfg_key = hashlib.sha256(f"{cfg_abs}\n{cfg_inc}".encode()).hexdigest()
+    (proj / "mise.toml").write_text(f'''include = ["{cfg_inc}"]
+[settings]
+experimental = true
+[task_config]
+includes = [
+  "git::https://github.com/vsh/repo-a.git//tasks/hello.toml?ref={sha_a}",
+  "oci::{oci_ref}",
+]
+''')
+    # Stub `mise` to populate oci:: and config-includes on `mise tasks ls`.
+    stub_bin = tmp / "stub-bin"
+    stub_bin.mkdir(exist_ok=True)
+    stub_mise = stub_bin / "mise"
+    stub_mise.write_text(f"""#!/bin/sh
+mkdir -p "{cache_dir}/remote-oci-tasks-cache/{oci_key}" "{cache_dir}/config-includes"
+printf 'ok\\n' >"{cache_dir}/remote-oci-tasks-cache/{oci_key}/task.sh"
+printf '[env]\\n' >"{cache_dir}/config-includes/{cfg_key}.toml"
+""")
+    stub_mise.chmod(0o755)
+    warm_env = {**env, "PATH": f"{stub_bin}:/usr/bin:/bin"}
+    chk_warmed = subprocess.run(["sh", check_script], env=warm_env, capture_output=True, text=True, check=True)
+    assert chk_warmed.stdout.strip() == "true", f"expected true after warm-up, got {chk_warmed.stdout!r}"
+
+    # Remove the extra test entries so only repo-a + repo-b remain for offline mise execution.
     (proj / "mise.toml").write_text(f'''[settings]
 experimental = true
 [task_config]
 includes = ["git::https://github.com/vsh/repo-a.git//tasks/hello.toml?ref={sha_a}"]
 ''')
-    chk_complete = subprocess.run(["sh", check_script], env=env, capture_output=True, text=True, check=True)
+    chk_complete = subprocess.run(["sh", check_script], env=no_mise_env, capture_output=True, text=True, check=True)
     assert chk_complete.stdout.strip() == "true", f"expected true for complete cache, got {chk_complete.stdout!r}"
 
     # Prove real `mise` loads BOTH hydrated checkouts completely offline.
