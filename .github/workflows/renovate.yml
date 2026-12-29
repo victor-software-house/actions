@@ -131,7 +131,7 @@ jobs:
           permission-contents: read
 
       - name: Install tools
-        uses: victor-software-house/actions/mise@7632d148c3b1f98142701f00401a39f860317663 # main, 2026-12-28
+        uses: victor-software-house/actions/mise@d0d8a3db9ca7b84c3df636c28bb5ef438285706f # main, 2026-12-29
         with:
           version: ${{ inputs.mise-version }}
           mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
@@ -242,7 +242,7 @@ jobs:
           permission-packages: ${{ inputs.packages-read && 'read' || '' }}
 
       - name: Install tools
-        uses: victor-software-house/actions/mise@7632d148c3b1f98142701f00401a39f860317663 # main, 2026-12-28
+        uses: victor-software-house/actions/mise@d0d8a3db9ca7b84c3df636c28bb5ef438285706f # main, 2026-12-29
         with:
           version: ${{ inputs.mise-version }}
           mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}

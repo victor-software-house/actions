@@ -335,7 +335,7 @@ jobs:
         if: needs.changes.outputs.scope != 'docs' || env.TOOLCHAIN_ALWAYS == 'true'
         continue-on-error: true
         timeout-minutes: 3
-        uses: victor-software-house/actions/mise@7632d148c3b1f98142701f00401a39f860317663 # main, 2026-12-28
+        uses: victor-software-house/actions/mise@d0d8a3db9ca7b84c3df636c28bb5ef438285706f # main, 2026-12-29
         env:
           RUSTUP_DOWNLOAD_TIMEOUT: "30"
           MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
@@ -383,7 +383,7 @@ jobs:
         id: toolchain-retry
         if: steps.toolchain.outcome == 'failure'
         timeout-minutes: 5
-        uses: victor-software-house/actions/mise@7632d148c3b1f98142701f00401a39f860317663 # main, 2026-12-28
+        uses: victor-software-house/actions/mise@d0d8a3db9ca7b84c3df636c28bb5ef438285706f # main, 2026-12-29
         env:
           RUSTUP_DOWNLOAD_TIMEOUT: "30"
           MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
@@ -402,7 +402,7 @@ jobs:
       - name: Install the tools without Rust
         if: needs.changes.outputs.scope == 'docs'
         timeout-minutes: 3
-        uses: victor-software-house/actions/mise@7632d148c3b1f98142701f00401a39f860317663 # main, 2026-12-28
+        uses: victor-software-house/actions/mise@d0d8a3db9ca7b84c3df636c28bb5ef438285706f # main, 2026-12-29
         env:
           MISE_DISABLE_TOOLS: rust
         with:
@@ -423,9 +423,11 @@ jobs:
           if [ "${{ github.event_name }}" = pull_request ] || [ "${{ github.event_name }}" = merge_group ]; then
             candidates+=(check:versions)
           fi
+          tasks_json=$(mise tasks ls --hidden --json)
+          available=$(jq -r '.[] | .name, (.aliases[]? // empty)' <<<"$tasks_json")
           tasks=()
           for task in "${candidates[@]}"; do
-            if mise tasks info "$task" >/dev/null 2>&1; then
+            if grep -qxF "$task" <<<"$available"; then
               tasks+=("$task")
             fi
           done
@@ -643,13 +645,15 @@ jobs:
         timeout-minutes: 5
         shell: bash
         run: |
-          if mise tasks info verify:static >/dev/null 2>&1; then
+          tasks_json=$(mise tasks ls --hidden --json)
+          available=$(jq -r '.[] | .name, (.aliases[]? // empty)' <<<"$tasks_json")
+          if grep -qxF "verify:static" <<<"$available"; then
             mise run verify:static
             exit 0
           fi
           failed=()
           for task in check:toolchain format deny deps lint:typos lint:md specs; do
-            if ! mise tasks info "$task" >/dev/null 2>&1; then
+            if ! grep -qxF "$task" <<<"$available"; then
               continue
             fi
             echo "::group::mise run $task"
@@ -673,7 +677,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          if ! mise tasks info check:versions >/dev/null 2>&1; then
+          tasks_json=$(mise tasks ls --hidden --json)
+          available=$(jq -r '.[] | .name, (.aliases[]? // empty)' <<<"$tasks_json")
+          if ! grep -qxF "check:versions" <<<"$available"; then
             exit 0
           fi
           mise run check:versions
@@ -924,7 +930,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          if ! mise tasks info check:registry >/dev/null 2>&1; then
+          tasks_json=$(mise tasks ls --hidden --json)
+          available=$(jq -r '.[] | .name, (.aliases[]? // empty)' <<<"$tasks_json")
+          if ! grep -qxF "check:registry" <<<"$available"; then
             echo "::notice::check:registry is not defined here: no release freeze"
             exit 0
           fi

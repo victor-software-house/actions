@@ -1,0 +1,244 @@
+#!/bin/sh
+# Verifies that every discovered remote include (`git::`, `oci::`, `zip::`) is
+# present inside mise's cache before saving. When any catalog is still missing
+# after pre-hydration (for example `oci::`, `zip::`, or mutable `git::`), runs
+# `mise tasks ls` once so mise populates the remaining catalogs before checking
+# again. Prevents saving a partial cache under an immutable key.
+set -eu
+
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+# shellcheck source=mise/remote-tasks-lib.sh
+. "$script_dir/remote-tasks-lib.sh"
+
+work_dir="${WORK_DIR:-.}"
+[ -n "$work_dir" ] || work_dir="."
+repo_root="${GITHUB_WORKSPACE:-}"
+runner_os="${RUNNER_OS:-}"
+mise_env_list="${INPUT_MISE_ENV:-${MISE_ENV:-}}"
+
+os_suffix=""
+case "$runner_os" in
+  Linux) os_suffix="linux" ;;
+  macOS) os_suffix="macos" ;;
+  Windows) os_suffix="windows" ;;
+esac
+
+cache_dir="${REMOTE_CACHE_DIR:-$(resolve_mise_cache_dir "$runner_os")}"
+
+emit_result() {
+  if [ -n "${GITHUB_OUTPUT:-}" ]; then
+    printf 'has_files=%s\n' "$1" >>"$GITHUB_OUTPUT"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
+[ -n "$cache_dir" ] || { emit_result "false"; exit 0; }
+
+# Collect unique "<kind>\t<abs_cfg>\t<include>" triples across ancestor configs.
+pairs_file=$(mktemp)
+missing_file=$(mktemp)
+trap 'rm -f "$pairs_file" "$missing_file"' EXIT
+
+remote_config_dirs "$work_dir" "$repo_root" | while IFS= read -r dir; do
+  [ -n "$dir" ] || continue
+  active_configs_in_dir "$dir" "$os_suffix" "$mise_env_list" | while IFS= read -r cfg; do
+    [ -n "$cfg" ] || continue
+    cfg_dir=$(CDPATH='' cd -- "$(dirname -- "$cfg")" 2>/dev/null && pwd -P) || continue
+    abs_cfg="$cfg_dir/$(basename -- "$cfg")"
+    extract_typed_remote_includes_from_file "$cfg" | while IFS="$(printf '\t')" read -r kind inc; do
+      [ -n "$inc" ] || continue
+      printf '%s\t%s\t%s\n' "$kind" "$abs_cfg" "$inc"
+    done
+  done
+done | LC_ALL=C sort -u >"$pairs_file"
+
+[ -s "$pairs_file" ] || { emit_result "false"; exit 0; }
+
+# Resolve a `git::` include into `<repo_dir>\t<target_path>`.
+resolve_git_include_cache_paths() {
+  _rgic_entry="$1"
+  _rgic_rest="${_rgic_entry#git::}"
+  case "$_rgic_rest" in
+    https://*|http://*|ssh://*)
+      _rgic_scheme="${_rgic_rest%%://*}"
+      _rgic_after_scheme="${_rgic_rest#*://}"
+      _rgic_url="${_rgic_scheme}://${_rgic_after_scheme%%//*}"
+      _rgic_tail="${_rgic_after_scheme#*//}"
+      ;;
+    *//*)
+      _rgic_url="${_rgic_rest%%//*}"
+      _rgic_tail="${_rgic_rest#*//}"
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+  _rgic_path="${_rgic_tail%%\?*}"
+  _rgic_ref=""
+  case "$_rgic_tail" in
+    *\?ref=*)
+      _rgic_q="${_rgic_tail#*\?}"
+      _rgic_ref="${_rgic_q#ref=}"
+      _rgic_ref="${_rgic_ref%%&*}"
+      ;;
+  esac
+  _rgic_key=$(printf '%s%s' "$_rgic_url" "$_rgic_ref" | hash_stdin)
+  _rgic_repo_dir="$cache_dir/remote-git-tasks-cache/$_rgic_key"
+  printf '%s\t%s\n' "$_rgic_repo_dir" "$_rgic_repo_dir/$_rgic_path"
+}
+
+# Match mise's `config-includes/<sha256(parent_path + "\n" + ref)>.toml`.
+config_include_cache_path() {
+  _cicp_cfg="$1"
+  _cicp_ref="$2"
+  _cicp_key=$(printf '%s\n%s' "$_cicp_cfg" "$_cicp_ref" | hash_stdin)
+  printf '%s\n' "$cache_dir/config-includes/${_cicp_key}.toml"
+}
+
+is_non_empty_dir() {
+  [ -d "$1" ] && [ -n "$(ls -A "$1" 2>/dev/null)" ]
+}
+
+all_includes_cached() {
+  _aic_tab=$(printf '\t')
+  while IFS="$_aic_tab" read -r _aic_kind _aic_cfg _aic_inc; do
+    [ -n "$_aic_inc" ] || continue
+    if [ "$_aic_kind" = "config" ]; then
+      _aic_cfg_path=$(config_include_cache_path "$_aic_cfg" "$_aic_inc")
+      [ -f "$_aic_cfg_path" ] || return 1
+      continue
+    fi
+    case "$_aic_inc" in
+      git::*)
+        _aic_git=$(resolve_git_include_cache_paths "$_aic_inc") || return 1
+        _aic_git_target="${_aic_git#*"$_aic_tab"}"
+        [ -e "$_aic_git_target" ] || return 1
+        ;;
+      oci::*)
+        _aic_oci_key=$(printf '%s' "${_aic_inc#oci::}" | hash_stdin)
+        is_non_empty_dir "$cache_dir/remote-oci-tasks-cache/$_aic_oci_key" || return 1
+        ;;
+      zip::*)
+        _aic_zip_key=$(printf '%s' "${_aic_inc#zip::}" | hash_stdin)
+        is_non_empty_dir "$cache_dir/remote-zip-tasks-cache/$_aic_zip_key" || return 1
+        ;;
+      *)
+        return 1
+        ;;
+    esac
+  done <"$pairs_file"
+  return 0
+}
+
+# Record cache paths missing before warm-up so a failed/timed-out run can clean
+# partial writes without removing already-hydrated catalogs.
+record_missing_warmup_targets() {
+  _rmwt_tab=$(printf '\t')
+  while IFS="$_rmwt_tab" read -r _rmwt_kind _rmwt_cfg _rmwt_inc; do
+    [ -n "$_rmwt_inc" ] || continue
+    if [ "$_rmwt_kind" = "config" ]; then
+      _rmwt_cfg_path=$(config_include_cache_path "$_rmwt_cfg" "$_rmwt_inc")
+      [ -f "$_rmwt_cfg_path" ] || printf '%s\n' "$_rmwt_cfg_path"
+      continue
+    fi
+    case "$_rmwt_inc" in
+      git::*)
+        _rmwt_git=$(resolve_git_include_cache_paths "$_rmwt_inc") || continue
+        _rmwt_repo_dir="${_rmwt_git%%"$_rmwt_tab"*}"
+        [ -e "$_rmwt_repo_dir" ] || printf '%s\n' "$_rmwt_repo_dir"
+        ;;
+      oci::*)
+        _rmwt_oci_key=$(printf '%s' "${_rmwt_inc#oci::}" | hash_stdin)
+        _rmwt_oci_dir="$cache_dir/remote-oci-tasks-cache/$_rmwt_oci_key"
+        is_non_empty_dir "$_rmwt_oci_dir" || printf '%s\n' "$_rmwt_oci_dir"
+        ;;
+      zip::*)
+        _rmwt_zip_key=$(printf '%s' "${_rmwt_inc#zip::}" | hash_stdin)
+        _rmwt_zip_dir="$cache_dir/remote-zip-tasks-cache/$_rmwt_zip_key"
+        is_non_empty_dir "$_rmwt_zip_dir" || printf '%s\n' "$_rmwt_zip_dir"
+        ;;
+    esac
+  done <"$pairs_file" | LC_ALL=C sort -u >"$missing_file"
+}
+
+discard_warmup_entries() {
+  while IFS= read -r _dwe_path; do
+    [ -n "$_dwe_path" ] || continue
+    rm -rf -- "$_dwe_path"
+  done <"$missing_file"
+}
+
+if all_includes_cached; then
+  emit_result "true"
+  exit 0
+fi
+
+# Populate remaining catalogs (such as oci::, zip::, mutable git::, or config
+# includes) once via mise within a bounded timeout before the final check.
+warmup_timeout="${MISE_REMOTE_TASKS_WARMUP_TIMEOUT:-60}"
+case "$warmup_timeout" in
+  ''|*[!0-9]*|0*) warmup_timeout=60 ;;
+esac
+[ "$warmup_timeout" -le 3600 ] 2>/dev/null || warmup_timeout=60
+
+if ! command -v mise >/dev/null 2>&1; then
+  printf 'mise unavailable; skipping remote task cache warm-up\n' >&2
+  emit_result "false"
+  exit 0
+fi
+
+record_missing_warmup_targets
+
+warm_status=0
+if command -v timeout >/dev/null 2>&1; then
+  (cd "$work_dir" && timeout "$warmup_timeout" mise tasks ls >/dev/null 2>&1) || warm_status=$?
+elif command -v gtimeout >/dev/null 2>&1; then
+  (cd "$work_dir" && gtimeout "$warmup_timeout" mise tasks ls >/dev/null 2>&1) || warm_status=$?
+elif command -v perl >/dev/null 2>&1; then
+  (cd "$work_dir" && perl -e '
+    use Errno qw(EINTR);
+    my $secs = shift;
+    my $pid = fork();
+    exit 1 unless defined $pid;
+    if ($pid == 0) {
+      setpgrp(0, 0);
+      exec @ARGV;
+      exit 127;
+    }
+    my $timed_out = 0;
+    local $SIG{ALRM} = sub {
+      $timed_out = 1;
+      kill "TERM", -$pid;
+      select(undef, undef, undef, 0.5);
+      kill "KILL", -$pid;
+    };
+    alarm $secs;
+    my $reaped;
+    do { $reaped = waitpid($pid, 0); } while $reaped < 0 && $! == EINTR;
+    alarm 0;
+    exit($timed_out ? 124 : ($? & 127 ? 128 + ($? & 127) : ($? >> 8)));
+  ' "$warmup_timeout" mise tasks ls >/dev/null 2>&1) || warm_status=$?
+else
+  printf 'No timeout utility available; skipping remote task cache warm-up\n' >&2
+  emit_result "false"
+  exit 0
+fi
+
+if [ "$warm_status" -ne 0 ]; then
+  discard_warmup_entries
+  if [ "$warm_status" -eq 124 ]; then
+    printf 'Remote task cache warm-up timed out; skipping cache save\n' >&2
+  else
+    printf 'Remote task cache warm-up failed (exit %s); skipping cache save\n' "$warm_status" >&2
+  fi
+  emit_result "false"
+  exit 0
+fi
+
+if all_includes_cached; then
+  emit_result "true"
+else
+  printf 'Remote task catalogs remain incomplete after warm-up; skipping cache save\n' >&2
+  emit_result "false"
+fi

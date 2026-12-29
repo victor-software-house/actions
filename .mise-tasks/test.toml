@@ -3,7 +3,7 @@
 ["test:mise"]
 description = "Run mise action shell unit tests"
 tags = ["check"]
-depends = ["test:mise:prepare", "test:mise:version"]
+depends = ["test:mise:prepare", "test:mise:version", "test:mise:remote-tasks"]
 
 ["test:mise:prepare"]
 description = "Test mise/prepare-cache.sh lock-hash and runner Swift reuse rules"
@@ -12,3 +12,7 @@ file = "mise/tests/prepare-cache.sh"
 ["test:mise:version"]
 description = "Test mise/resolve-version.sh extraction, fallback, and CalVer validation"
 file = "mise/tests/resolve-version.sh"
+
+["test:mise:remote-tasks"]
+description = "Test mise remote-task discovery, cache keys, and tarball hydration"
+file = "mise/tests/hydrate-remote-tasks.sh"
