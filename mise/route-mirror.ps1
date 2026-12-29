@@ -31,15 +31,34 @@ function Resolve-NodeExtraCaCerts {
 }
 
 $mirror = if ($env:MIRROR_ISSUER) { $env:MIRROR_ISSUER.TrimEnd('/') } else { '' }
-if ($mirror -and $mirror -match '[^A-Za-z0-9._~:/-]') {
+$hostName = ''
+if ($mirror -and ($mirror -match '[^A-Za-z0-9._~:/-]' -or $mirror -notmatch '^https://')) {
     $mirror = ''
 }
 
-$hostName = if ($env:MIRROR_HOST) { $env:MIRROR_HOST.ToLowerInvariant() } else { '' }
-if (-not $hostName -and $mirror) {
-    $rest = ($mirror -split '://', 2)[-1]
-    $authority = ($rest -split '/', 2)[0]
-    $hostName = (($authority -split ':', 2)[0]).ToLowerInvariant()
+if ($mirror) {
+    $rest = $mirror.Substring('https://'.Length)
+    $slashIdx = $rest.IndexOf('/')
+    if ($slashIdx -ge 0) {
+        $authority = $rest.Substring(0, $slashIdx)
+        $path = $rest.Substring($slashIdx)
+    } else {
+        $authority = $rest
+        $path = ''
+    }
+    if ($authority -match '^([^:]+):443$') {
+        $hostName = $Matches[1].ToLowerInvariant()
+    } elseif ($authority -match ':') {
+        $hostName = ''
+    } else {
+        $hostName = $authority.ToLowerInvariant()
+    }
+    if (-not $hostName -or $hostName -match '[^a-z0-9.-]') {
+        $mirror = ''
+        $hostName = ''
+    } else {
+        $mirror = "https://${hostName}${path}"
+    }
 }
 
 $relayHosts = if ($env:RELAY_HOSTS_CSV) { $env:RELAY_HOSTS_CSV.ToLowerInvariant() } else { $hostName }

@@ -35,12 +35,24 @@ esac
 if [ -n "$endpoint" ]; then
   rest="${endpoint#https://}"
   authority="${rest%%/*}"
-  host=$(printf '%s' "${authority%%:*}" | tr '[:upper:]' '[:lower:]')
+  path=""
+  case "$rest" in
+    */*) path="/${rest#*/}" ;;
+  esac
+  # edge-relay binds only port 443, so accept bare hosts or :443 and reject any
+  # other explicit port instead of treating an unserved port as active.
+  case "$authority" in
+    *:443) host="${authority%:443}" ;;
+    *:*) host="" ;;
+    *) host="$authority" ;;
+  esac
+  host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
   case "$host" in
     "" | *[!a-z0-9.-]*)
       endpoint=""
       host=""
       ;;
+    *) endpoint="https://${host}${path}" ;;
   esac
 fi
 

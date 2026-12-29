@@ -42,13 +42,25 @@ fi
 if [ -n "$mirror" ]; then
   rest="${mirror#https://}"
   authority="${rest%%/*}"
-  host=$(printf '%s' "${authority%%:*}" | tr '[:upper:]' '[:lower:]')
+  path=""
+  case "$rest" in
+    */*) path="/${rest#*/}" ;;
+  esac
+  # edge-relay binds only port 443, so accept bare hosts or :443 and reject any
+  # other explicit port instead of routing downloads to an unserved port.
+  case "$authority" in
+    *:443) host="${authority%:443}" ;;
+    *:*) host="" ;;
+    *) host="$authority" ;;
+  esac
+  host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
   case "$host" in
     "" | *[!a-z0-9.-]*)
-      echo "::warning::The mirror-url input has no valid host; mise downloads from GitHub"
+      echo "::warning::The mirror-url input must use a valid https host on port 443; mise downloads from GitHub"
       mirror=""
       host=""
       ;;
+    *) mirror="https://${host}${path}" ;;
   esac
 fi
 

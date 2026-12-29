@@ -32,20 +32,48 @@ drop() {
   echo "The later steps of the job have no build cache credentials in their environment"
 }
 
-# The address with a scheme and no trailing slash, or nothing.
+# The address with a scheme, normalized host on port 443 (or local HTTP
+# loopback for tests), and no trailing slash, or nothing.
 endpoint_url() {
   # shellcheck disable=SC2153 # ENDPOINT is passed in the environment by action.yml
   local url="${ENDPOINT%/}"
+  local rest authority path host
   case "$url" in
     "") return 0 ;;
     *[!A-Za-z0-9._~:/-]*)
       echo "::warning::The endpoint input holds characters an address cannot carry; the job gets no build cache credentials" >&2
       return 0
       ;;
-    *://*) ;;
+    http://127.0.0.1:[0-9]*)
+      printf '%s' "$url"
+      return 0
+      ;;
+    https://*) ;;
+    *://*)
+      echo "::warning::The endpoint input must use https on port 443; the job gets no build cache credentials" >&2
+      return 0
+      ;;
     *) url="https://$url" ;;
   esac
-  printf '%s' "$url"
+  rest="${url#https://}"
+  authority="${rest%%/*}"
+  path=""
+  case "$rest" in
+    */*) path="/${rest#*/}" ;;
+  esac
+  case "$authority" in
+    *:443) host="${authority%:443}" ;;
+    *:*) host="" ;;
+    *) host="$authority" ;;
+  esac
+  host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
+  case "$host" in
+    "" | *[!a-z0-9.-]*)
+      echo "::warning::The endpoint input must use a valid https host on port 443; the job gets no build cache credentials" >&2
+      return 0
+      ;;
+  esac
+  printf 'https://%s%s' "$host" "$path"
 }
 
 endpoint_host() {

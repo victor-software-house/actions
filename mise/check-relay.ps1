@@ -34,12 +34,27 @@ if ($mirror) {
 
 if ($mirror) {
     $rest = $mirror.Substring('https://'.Length)
-    $authority = ($rest -split '/', 2)[0]
-    $hostName = (($authority -split ':', 2)[0]).ToLowerInvariant()
+    $slashIdx = $rest.IndexOf('/')
+    if ($slashIdx -ge 0) {
+        $authority = $rest.Substring(0, $slashIdx)
+        $path = $rest.Substring($slashIdx)
+    } else {
+        $authority = $rest
+        $path = ''
+    }
+    if ($authority -match '^([^:]+):443$') {
+        $hostName = $Matches[1].ToLowerInvariant()
+    } elseif ($authority -match ':') {
+        $hostName = ''
+    } else {
+        $hostName = $authority.ToLowerInvariant()
+    }
     if (-not $hostName -or $hostName -match '[^a-z0-9.-]') {
-        Write-Output '::warning::The mirror-url input has no valid host; mise downloads from GitHub'
+        Write-Output '::warning::The mirror-url input must use a valid https host on port 443; mise downloads from GitHub'
         $mirror = ''
         $hostName = ''
+    } else {
+        $mirror = "https://${hostName}${path}"
     }
 }
 

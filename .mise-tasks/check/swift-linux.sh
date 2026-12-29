@@ -363,13 +363,42 @@ grep -qx 'SWIFT-RELAY-CA' "$swift_bundle" || {
   exit 1
 }
 
-# 11. SHA-256 mismatch exits non-zero.
+# 11. check-relay.sh accepts :443 (normalized) and rejects :8443; setup.sh rejects :8443 and falls back to upstream.
+swift_chk_443="$tmp/swift-chk-443"
+: >"$swift_chk_443"
+env -i PATH="/usr/bin:/bin" \
+  GITHUB_OUTPUT="$swift_chk_443" \
+  MIRROR_URL="https://Releases.VSH.dev:443/" \
+  ACTIONS_ID_TOKEN_REQUEST_URL="https://token.example/oidc" \
+  sh "$repo_root/swift-linux/check-relay.sh"
+[ "$(sed -n 's/^start=//p' "$swift_chk_443")" = "true" ] || { echo "FAIL case 11a start" >&2; exit 1; }
+[ "$(sed -n 's/^issuer=//p' "$swift_chk_443")" = "https://releases.vsh.dev" ] || { echo "FAIL case 11b issuer" >&2; exit 1; }
+[ "$(sed -n 's/^host=//p' "$swift_chk_443")" = "releases.vsh.dev" ] || { echo "FAIL case 11c host" >&2; exit 1; }
+
+swift_chk_8443="$tmp/swift-chk-8443"
+: >"$swift_chk_8443"
+env -i PATH="/usr/bin:/bin" \
+  GITHUB_OUTPUT="$swift_chk_8443" \
+  MIRROR_URL="https://mirror.example.com:8443" \
+  ACTIONS_ID_TOKEN_REQUEST_URL="https://token.example/oidc" \
+  sh "$repo_root/swift-linux/check-relay.sh"
+[ "$(sed -n 's/^start=//p' "$swift_chk_8443")" = "false" ] || { echo "FAIL case 11d start" >&2; exit 1; }
+[ -z "$(sed -n 's/^issuer=//p' "$swift_chk_8443")" ] || { echo "FAIL case 11e issuer" >&2; exit 1; }
+[ -z "$(sed -n 's/^host=//p' "$swift_chk_8443")" ] || { echo "FAIL case 11f host" >&2; exit 1; }
+
+port_install="$tmp/rtemp/mod-port8443"
+port_err=$(run_case modular_port8443 MISE_ENV=ci,swift SWIFT_COMPONENTS=core INSTALL_DIR="$port_install" \
+  MIRROR_URL="https://mirror.example.com:8443" EDGE_RELAY_ACTIVE=1 EDGE_RELAY_HOSTS=mirror.example.com 2>&1 >/dev/null)
+[ "$(out_val modular_port8443 source)" = "modular" ] || { echo "FAIL case 11g source" >&2; exit 1; }
+printf '%s' "$port_err" | grep -q 'port 443' || { echo "FAIL case 11h warning" >&2; exit 1; }
+
+# 12. SHA-256 mismatch exits non-zero.
 printf '0000000000000000000000000000000000000000000000000000000000000000  swift-6.4.4-ubuntu26.04-x86_64-docc.tar.zst\n' \
   >"$repo_prefix/swift-6.4.4-ubuntu26.04-x86_64.sha256sums"
 rm -rf "$tmp/rtemp/badsha"
 if run_case bad_sha MISE_ENV=ci,swift SWIFT_COMPONENTS=docc INSTALL_DIR="$tmp/rtemp/badsha" >/dev/null 2>&1; then
-  echo "FAIL case 11: SHA mismatch should fail" >&2
+  echo "FAIL case 12: SHA mismatch should fail" >&2
   exit 1
 fi
 
-echo "✔ swift-linux/setup.sh: all 11 cases passed"
+echo "✔ swift-linux/setup.sh: all 12 cases passed"

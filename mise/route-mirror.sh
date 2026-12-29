@@ -44,17 +44,32 @@ merge_ca_bundle() {
 
 mirror="${MIRROR_ISSUER:-}"
 mirror="${mirror%/}"
+host=""
 case "$mirror" in
-  *[!A-Za-z0-9._~:/-]*) mirror="" ;;
+  "" | *[!A-Za-z0-9._~:/-]*) mirror="" ;;
+  https://*)
+    rest="${mirror#https://}"
+    authority="${rest%%/*}"
+    path=""
+    case "$rest" in
+      */*) path="/${rest#*/}" ;;
+    esac
+    case "$authority" in
+      *:443) host="${authority%:443}" ;;
+      *:*) host="" ;;
+      *) host="$authority" ;;
+    esac
+    host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
+    case "$host" in
+      "" | *[!a-z0-9.-]*)
+        mirror=""
+        host=""
+        ;;
+      *) mirror="https://${host}${path}" ;;
+    esac
+    ;;
+  *) mirror="" ;;
 esac
-
-host="${MIRROR_HOST:-}"
-if [ -z "$host" ] && [ -n "$mirror" ]; then
-  rest="${mirror#*://}"
-  authority="${rest%%/*}"
-  host="${authority%%:*}"
-fi
-host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
 
 relay_hosts="${RELAY_HOSTS_CSV:-$host}"
 relay_hosts=$(printf '%s' "$relay_hosts" | tr '[:upper:]' '[:lower:]')

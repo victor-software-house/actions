@@ -217,4 +217,33 @@ log8=$(GITHUB_ENV="$env8" GITHUB_OUTPUT="$out8" \
 [ -z "$(out_val "$out8" mode)" ] || { echo "FAIL case 8 mode" >&2; exit 1; }
 grep -q '::warning::No endpoint' <<<"$log8" || { echo "FAIL case 8 warning" >&2; exit 1; }
 
-echo "✔ r2-credentials: all 8 cases passed"
+# 9. check-relay.sh accepts :443 (normalized to bare host) and rejects :8443; r2-credentials.sh rejects :8443.
+out9a="$tmp/check9a"
+: >"$out9a"
+GITHUB_OUTPUT="$out9a" ENDPOINT="https://Releases.VSH.dev:443/" \
+  ACTIONS_ID_TOKEN_REQUEST_URL="https://token.example/oidc" \
+  EDGE_RELAY_ACTIVE="" bash "$check_script"
+[ "$(out_val "$out9a" start)" = "true" ] || { echo "FAIL case 9a start" >&2; exit 1; }
+[ "$(out_val "$out9a" issuer)" = "https://releases.vsh.dev" ] || { echo "FAIL case 9b issuer" >&2; exit 1; }
+[ "$(out_val "$out9a" host)" = "releases.vsh.dev" ] || { echo "FAIL case 9c host" >&2; exit 1; }
+
+out9b="$tmp/check9b"
+: >"$out9b"
+GITHUB_OUTPUT="$out9b" ENDPOINT="https://mirror.example.com:8443" \
+  ACTIONS_ID_TOKEN_REQUEST_URL="https://token.example/oidc" \
+  EDGE_RELAY_ACTIVE="" bash "$check_script"
+[ "$(out_val "$out9b" start)" = "false" ] || { echo "FAIL case 9d start" >&2; exit 1; }
+[ -z "$(out_val "$out9b" issuer)" ] || { echo "FAIL case 9e issuer" >&2; exit 1; }
+[ -z "$(out_val "$out9b" host)" ] || { echo "FAIL case 9f host" >&2; exit 1; }
+
+env9="$tmp/env9"
+out9c="$tmp/out9c"
+: >"$env9"
+: >"$out9c"
+log9=$(GITHUB_ENV="$env9" GITHUB_OUTPUT="$out9c" \
+  ENDPOINT="https://mirror.example.com:8443" TTL_MINUTES="60" GENERATION="" DROP="false" \
+  EDGE_RELAY_ACTIVE="1" EDGE_RELAY_HOSTS="mirror.example.com" bash "$script" 2>&1)
+[ -z "$(out_val "$out9c" mode)" ] || { echo "FAIL case 9g mode" >&2; exit 1; }
+grep -q 'port 443' <<<"$log9" || { echo "FAIL case 9h warning" >&2; exit 1; }
+
+echo "✔ r2-credentials: all 9 cases passed"

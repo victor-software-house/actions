@@ -356,18 +356,60 @@ resolve_mirror_base() {
       return 1
       ;;
   esac
-  case "$mirror" in *://*) ;; *) mirror="https://$mirror" ;; esac
-  rest="${mirror#*://}"
-  authority="${rest%%/*}"
-  host=$(printf '%s' "${authority%%:*}" | tr '[:upper:]' '[:lower:]')
+  case "$mirror" in
+    http://127.0.0.1:[0-9]*)
+      host="127.0.0.1"
+      ;;
+    https://*)
+      rest="${mirror#https://}"
+      authority="${rest%%/*}"
+      path=""
+      case "$rest" in
+        */*) path="/${rest#*/}" ;;
+      esac
+      case "$authority" in
+        *:443) host="${authority%:443}" ;;
+        *:*) host="" ;;
+        *) host="$authority" ;;
+      esac
+      host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
+      case "$host" in
+        "" | *[!a-z0-9.-]*)
+          echo "::warning::mirror-url must use a valid https host on port 443; falling back to GitHub" >&2
+          return 1
+          ;;
+      esac
+      mirror="https://${host}${path}"
+      ;;
+    *://*)
+      echo "::warning::mirror-url must use https on port 443; falling back to GitHub" >&2
+      return 1
+      ;;
+    *)
+      rest="$mirror"
+      authority="${rest%%/*}"
+      path=""
+      case "$rest" in
+        */*) path="/${rest#*/}" ;;
+      esac
+      case "$authority" in
+        *:443) host="${authority%:443}" ;;
+        *:*) host="" ;;
+        *) host="$authority" ;;
+      esac
+      host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
+      case "$host" in
+        "" | *[!a-z0-9.-]*)
+          echo "::warning::mirror-url must use a valid https host on port 443; falling back to GitHub" >&2
+          return 1
+          ;;
+      esac
+      mirror="https://${host}${path}"
+      ;;
+  esac
   active_hosts=$(printf '%s' "${EDGE_RELAY_HOSTS:-}" | tr '[:upper:]' '[:lower:]')
   case ",$active_hosts," in
-    *",${host},"*)
-      [ -n "$host" ] || {
-        echo "::warning::edge-relay is active for ${EDGE_RELAY_HOSTS:-unknown hosts}, not $mirror; falling back to GitHub" >&2
-        return 1
-      }
-      ;;
+    *",${host},"*) ;;
     *)
       echo "::warning::edge-relay is active for ${EDGE_RELAY_HOSTS:-unknown hosts}, not $host; falling back to GitHub" >&2
       return 1

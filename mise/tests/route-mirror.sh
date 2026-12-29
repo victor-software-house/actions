@@ -252,4 +252,55 @@ msg=$(env -i PATH="/usr/bin:/bin" \
 [ -z "$(env_val "$env_file" EDGE_RELAY_ACTIVE)" ] || { echo "FAIL case 15 EDGE_RELAY_ACTIVE must stay unset" >&2; exit 1; }
 printf '%s' "$msg" | grep -q '::warning::' || { echo "FAIL case 15 warning" >&2; exit 1; }
 
-echo "✔ mise/check-relay.sh & route-mirror.sh: all 15 cases passed"
+# 16. Explicit :443 port normalizes to bare host and issuer in check-relay.sh and route-mirror.sh.
+out="$tmp/out16"
+: >"$out"
+env -i PATH="/usr/bin:/bin" \
+  GITHUB_OUTPUT="$out" \
+  MIRROR_URL="https://Releases.VSH.dev:443/" \
+  ACTIONS_ID_TOKEN_REQUEST_URL="https://token.example/oidc" \
+  sh "$check_script"
+[ "$(out_val "$out" start)" = "true" ] || { echo "FAIL case 16a start" >&2; exit 1; }
+[ "$(out_val "$out" issuer)" = "https://releases.vsh.dev" ] || { echo "FAIL case 16b issuer" >&2; exit 1; }
+[ "$(out_val "$out" host)" = "releases.vsh.dev" ] || { echo "FAIL case 16c host" >&2; exit 1; }
+[ "$(out_val "$out" hosts-csv)" = "releases.vsh.dev,nix-cache.vsh.dev" ] || { echo "FAIL case 16d hosts-csv" >&2; exit 1; }
+
+env_file="$tmp/env16"
+: >"$env_file"
+env -i PATH="/usr/bin:/bin" \
+  GITHUB_ENV="$env_file" \
+  EDGE_RELAY_ACTIVE="1" \
+  EDGE_RELAY_HOSTS="releases.vsh.dev,nix-cache.vsh.dev" \
+  MIRROR_URL="https://releases.vsh.dev:443" \
+  MIRROR_ISSUER="https://releases.vsh.dev:443" \
+  RELAY_OUTCOME="skipped" \
+  sh "$route_script" >/dev/null
+[ "$(env_val "$env_file" MISE_URL_REPLACEMENTS)" = "$expected_repl" ] || { echo "FAIL case 16e :443 route" >&2; exit 1; }
+
+# 17. Non-443 explicit port (:8443) is rejected by check-relay.sh and route-mirror.sh -> GitHub/Astral fallback.
+out="$tmp/out17"
+: >"$out"
+msg=$(env -i PATH="/usr/bin:/bin" \
+  GITHUB_OUTPUT="$out" \
+  MIRROR_URL="https://mirror.example.com:8443" \
+  ACTIONS_ID_TOKEN_REQUEST_URL="https://token.example/oidc" \
+  sh "$check_script")
+[ "$(out_val "$out" start)" = "false" ] || { echo "FAIL case 17a start" >&2; exit 1; }
+[ -z "$(out_val "$out" issuer)" ] || { echo "FAIL case 17b issuer" >&2; exit 1; }
+[ -z "$(out_val "$out" host)" ] || { echo "FAIL case 17c host" >&2; exit 1; }
+[ "$(out_val "$out" host-served)" = "false" ] || { echo "FAIL case 17d host-served" >&2; exit 1; }
+printf '%s' "$msg" | grep -q '::warning::' || { echo "FAIL case 17e warning" >&2; exit 1; }
+
+env_file="$tmp/env17"
+: >"$env_file"
+env -i PATH="/usr/bin:/bin" \
+  GITHUB_ENV="$env_file" \
+  EDGE_RELAY_ACTIVE="1" \
+  EDGE_RELAY_HOSTS="mirror.example.com" \
+  MIRROR_URL="https://mirror.example.com:8443" \
+  MIRROR_ISSUER="https://mirror.example.com:8443" \
+  RELAY_OUTCOME="skipped" \
+  sh "$route_script" >/dev/null
+[ "$(env_val "$env_file" MISE_URL_REPLACEMENTS)" = "$expected_fallback" ] || { echo "FAIL case 17f :8443 fallback" >&2; exit 1; }
+
+echo "✔ mise/check-relay.sh & route-mirror.sh: all 17 cases passed"
