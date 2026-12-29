@@ -313,6 +313,9 @@ if [ -z "$cache_key_input" ]; then
 fi
 
 remote_tasks_cache_dir=$(resolve_mise_cache_dir "$runner_os")
+if [ -n "$remote_tasks_cache_dir" ]; then
+  scrub_interrupted_warmup_entries "$remote_tasks_cache_dir" || true
+fi
 remote_includes=$(collect_remote_includes "$work_dir" "$repo_root" "$os_suffix" "$mise_env_list")
 remote_task_includes=$(collect_remote_task_includes "$work_dir" "$repo_root" "$os_suffix" "$mise_env_list")
 remote_tasks_cache_key=""

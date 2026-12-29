@@ -45,10 +45,9 @@ esac
 pairs_file=$(mktemp)
 pending_tmp=""
 pending_ephemeral=0
-if [ -n "${RUNNER_TEMP:-}" ]; then
+pending_file=$(remote_tasks_warmup_pending_file "$cache_dir")
+if [ -n "$pending_file" ]; then
   mkdir -p "$RUNNER_TEMP"
-  cache_id=$(printf '%s' "$cache_dir" | hash_stdin)
-  pending_file="$RUNNER_TEMP/mise-remote-tasks-warmup-${cache_id}.pending"
 else
   pending_file=$(mktemp)
   pending_ephemeral=1
@@ -61,19 +60,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-discard_warmup_entries() {
-  _dwe_list="$1"
-  [ -f "$_dwe_list" ] || return 0
-  while IFS= read -r _dwe_path; do
-    [ -n "$_dwe_path" ] || continue
-    rm -rf -- "$_dwe_path"
-  done <"$_dwe_list"
-}
-
-if [ "$pending_ephemeral" -eq 0 ] && [ -f "$pending_file" ]; then
-  discard_warmup_entries "$pending_file"
-  rm -f "$pending_file"
-  printf 'Discarded partial remote task cache entries from interrupted warm-up\n' >&2
+if ! scrub_interrupted_warmup_entries "$cache_dir"; then
+  emit_result "false"
+  exit 0
 fi
 
 remote_config_dirs "$work_dir" "$repo_root" | while IFS= read -r dir; do
@@ -172,7 +161,7 @@ all_includes_cached() {
 # catalogs. Write atomically into pending_file before starting mise.
 record_missing_warmup_targets() {
   if [ "$pending_ephemeral" -eq 0 ]; then
-    pending_tmp=$(mktemp "$RUNNER_TEMP/mise-remote-tasks-warmup-${cache_id}.tmp.XXXXXX")
+    pending_tmp=$(mktemp "${pending_file}.tmp.XXXXXX")
   else
     pending_tmp=$(mktemp)
   fi
@@ -285,8 +274,11 @@ else
 fi
 
 if [ "$warm_status" -ne 0 ]; then
-  discard_warmup_entries "$pending_file"
-  rm -f "$pending_file"
+  if discard_warmup_entries "$pending_file"; then
+    rm -f "$pending_file"
+  else
+    printf 'Could not discard partial remote task cache entries; keeping cleanup marker\n' >&2
+  fi
   if [ "$warm_status" -eq 124 ]; then
     printf 'Remote task cache warm-up timed out; skipping cache save\n' >&2
   else
@@ -296,12 +288,10 @@ if [ "$warm_status" -ne 0 ]; then
   exit 0
 fi
 
+rm -f "$pending_file"
 if all_includes_cached; then
-  rm -f "$pending_file"
   emit_result "true"
 else
-  discard_warmup_entries "$pending_file"
-  rm -f "$pending_file"
   printf 'Remote task catalogs remain incomplete after warm-up; skipping cache save\n' >&2
   emit_result "false"
 fi

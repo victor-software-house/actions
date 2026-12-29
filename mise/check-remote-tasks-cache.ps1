@@ -25,29 +25,14 @@ if (-not $cacheDir) {
     exit 0
 }
 
-function Remove-WarmupEntries {
-    param([string[]]$Paths)
-    foreach ($target in $Paths) {
-        if ($target -and (Test-Path -LiteralPath $target)) {
-            Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
-        }
-    }
-}
-
-$pendingFile = $null
-if ($env:RUNNER_TEMP) {
+$pendingFile = Get-RemoteTasksWarmupPendingFile -CacheDir $cacheDir
+if ($pendingFile) {
     [void][IO.Directory]::CreateDirectory($env:RUNNER_TEMP)
-    $cacheKeyInput = $cacheDir.TrimEnd('\', '/')
-    if (-not $cacheKeyInput) { $cacheKeyInput = $cacheDir }
-    $cacheId = Get-Sha256Hex -Text $cacheKeyInput
-    $pendingFile = Join-Path $env:RUNNER_TEMP "mise-remote-tasks-warmup-$cacheId.pending"
 }
 
-if ($pendingFile -and (Test-Path -LiteralPath $pendingFile -PathType Leaf)) {
-    $staleTargets = [IO.File]::ReadAllLines($pendingFile)
-    Remove-WarmupEntries -Paths $staleTargets
-    Remove-Item -LiteralPath $pendingFile -Force -ErrorAction SilentlyContinue
-    [Console]::Error.WriteLine('Discarded partial remote task cache entries from interrupted warm-up')
+if (-not (Clear-InterruptedWarmupEntries -CacheDir $cacheDir)) {
+    Write-HasFiles 'false'
+    exit 0
 }
 
 $pairs = [Collections.Generic.List[object]]::new()
@@ -184,7 +169,7 @@ if ($env:MISE_REMOTE_TASKS_WARMUP_TIMEOUT -match '^[1-9][0-9]{0,3}$') {
     if ($parsedTimeout -le 3600) { $warmupTimeoutSec = $parsedTimeout }
 }
 
-$missingTargets = Get-MissingWarmupTargets
+[string[]]$missingTargets = @(Get-MissingWarmupTargets)
 if ($pendingFile) {
     $pendingTmp = "$pendingFile.tmp.$PID.$([Guid]::NewGuid().ToString('N'))"
     [IO.File]::WriteAllLines($pendingTmp, $missingTargets, [Text.UTF8Encoding]::new($false))
@@ -229,24 +214,23 @@ try {
 }
 
 if (-not $warmOk) {
-    Remove-WarmupEntries -Paths $missingTargets
-    if ($pendingFile) {
-        Remove-Item -LiteralPath $pendingFile -Force -ErrorAction SilentlyContinue
+    if (Remove-WarmupEntries -Paths $missingTargets) {
+        if ($pendingFile) {
+            Remove-Item -LiteralPath $pendingFile -Force -ErrorAction SilentlyContinue
+        }
+    } else {
+        [Console]::Error.WriteLine('Could not discard partial remote task cache entries; keeping cleanup marker')
     }
     Write-HasFiles 'false'
     exit 0
 }
 
+if ($pendingFile) {
+    Remove-Item -LiteralPath $pendingFile -Force -ErrorAction SilentlyContinue
+}
 if (Test-AllIncludesCached) {
-    if ($pendingFile) {
-        Remove-Item -LiteralPath $pendingFile -Force -ErrorAction SilentlyContinue
-    }
     Write-HasFiles 'true'
 } else {
-    Remove-WarmupEntries -Paths $missingTargets
-    if ($pendingFile) {
-        Remove-Item -LiteralPath $pendingFile -Force -ErrorAction SilentlyContinue
-    }
     [Console]::Error.WriteLine('Remote task catalogs remain incomplete after warm-up; skipping cache save')
     Write-HasFiles 'false'
 }

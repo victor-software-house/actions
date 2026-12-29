@@ -119,14 +119,17 @@ env -i PATH="$PATH" GITHUB_WORKSPACE="$mono" GITHUB_OUTPUT="$out_nohome" \
 [ -z "$(sed -n 's/^remote_tasks_cache_key=//p' "$out_nohome")" ] || { echo "FAIL case 2c: expected empty key without HOME" >&2; exit 1; }
 
 # 3. End-to-end hydration against local mock mirror + fallback + symlink escape + completeness check + offline mise execution.
+prepare_ps1="$repo_root/mise/prepare-cache.ps1"
 check_ps1="$repo_root/mise/check-remote-tasks-cache.ps1"
-python3 - "$hydrate_script" "$check_script" "$check_ps1" "$tmp" <<'PY'
+python3 - "$prepare_script" "$hydrate_script" "$check_script" "$prepare_ps1" "$check_ps1" "$tmp" <<'PY'
 import base64, hashlib, http.server, io, os, pathlib, shutil, signal, subprocess, sys, tarfile, threading, time
 
-hydrate_script = sys.argv[1]
-check_script = sys.argv[2]
-check_ps1 = sys.argv[3]
-tmp = pathlib.Path(sys.argv[4])
+prepare_script = sys.argv[1]
+hydrate_script = sys.argv[2]
+check_script = sys.argv[3]
+prepare_ps1 = sys.argv[4]
+check_ps1 = sys.argv[5]
+tmp = pathlib.Path(sys.argv[6])
 
 def make_tar_gz(top_dir: str, files: dict[str, tuple[bytes, int]], symlinks: dict[str, str] | None = None) -> bytes:
     buf = io.BytesIO()
@@ -514,6 +517,82 @@ sleep 30
     assert (cache_dir / "remote-git-tasks-cache" / key_a / "tasks" / "hello.toml").exists(), "retry must preserve pre-hydrated repo-a"
     assert not list(runner_temp.glob("mise-remote-tasks-warmup-*.pending")), "retry must clear pending marker after cleanup"
 
+    # 3d2. Full action.yml retry ordering (prepare-cache -> hydrate -> check):
+    # When attempt 1 recorded a missing git repo (repo-b) in the pending marker
+    # and died mid-warm-up, prepare-cache scrubs BEFORE hydrate runs so check
+    # never deletes the freshly hydrated repo-b.
+    key_b = hashlib.sha256(f"https://github.com/vsh/repo-b.git{sha_b}".encode()).hexdigest()
+    shutil.rmtree(cache_dir / "remote-git-tasks-cache" / key_b, ignore_errors=True)
+    kill_proc2 = subprocess.Popen(
+        ["sh", check_script],
+        env=kill_env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    kill_ready.unlink(missing_ok=True)
+    try:
+        wait_for_file(kill_ready)
+        os.killpg(kill_proc2.pid, signal.SIGKILL)
+        kill_proc2.wait(timeout=5)
+    finally:
+        if kill_proc2.poll() is None:
+            os.killpg(kill_proc2.pid, signal.SIGKILL)
+            kill_proc2.wait()
+    pending_files = list(runner_temp.glob("mise-remote-tasks-warmup-*.pending"))
+    assert pending_files, "pending marker must exist before retry prepare-cache"
+    assert str(cache_dir / "remote-git-tasks-cache" / key_b) in pending_files[0].read_text()
+    # Retry runs prepare-cache first, then hydrate, then check.
+    prep_out = tmp / "retry-prep-out"
+    prep_out.write_text("")
+    prep_retry_env = {**env, "RUNNER_TEMP": str(runner_temp), "GITHUB_OUTPUT": str(prep_out)}
+    subprocess.run(["sh", prepare_script], env=prep_retry_env, capture_output=True, text=True, check=True)
+    assert not list(runner_temp.glob("mise-remote-tasks-warmup-*.pending")), "prepare-cache must scrub and clear pending marker before hydrate"
+    assert not (cache_dir / "remote-oci-tasks-cache" / oci_key).exists(), "prepare-cache must scrub partial oci dir"
+    subprocess.run(["sh", hydrate_script], env=env, capture_output=True, text=True, check=True)
+    assert (cache_dir / "remote-git-tasks-cache" / key_b / "tasks" / "dir" / "greet.sh").exists(), "hydrate must repopulate repo-b"
+    chk_after_hydrate = subprocess.run(["sh", check_script], env=retry_env, capture_output=True, text=True, check=True)
+    assert chk_after_hydrate.stdout.strip() == "false"
+    assert (cache_dir / "remote-git-tasks-cache" / key_b / "tasks" / "dir" / "greet.sh").exists(), "check must preserve freshly hydrated repo-b"
+
+    # 3d3. Incomplete warm-up that exits 0 cleanly must skip saving (false) and
+    # clear the pending marker WITHOUT deleting catalogs mise fetched cleanly.
+    half_bin = tmp / "half-bin"
+    half_bin.mkdir(exist_ok=True)
+    half_mise = half_bin / "mise"
+    half_mise.write_text(f"""#!/bin/sh
+mkdir -p "{cache_dir}/remote-oci-tasks-cache/{oci_key}"
+printf 'clean-oci\\n' >"{cache_dir}/remote-oci-tasks-cache/{oci_key}/task.sh"
+exit 0
+""")
+    half_mise.chmod(0o755)
+    half_env = {**env, "PATH": f"{half_bin}:{perl_only_bin}", "RUNNER_TEMP": str(runner_temp)}
+    chk_half = subprocess.run(["sh", check_script], env=half_env, capture_output=True, text=True, check=True)
+    assert chk_half.stdout.strip() == "false", f"incomplete warm-up must emit false, got {chk_half.stdout!r}"
+    assert (cache_dir / "remote-oci-tasks-cache" / oci_key / "task.sh").exists(), "exit-0 incomplete warm-up must keep cleanly fetched catalogs"
+    assert not list(runner_temp.glob("mise-remote-tasks-warmup-*.pending")), "exit-0 incomplete warm-up must clear pending marker"
+    shutil.rmtree(cache_dir / "remote-oci-tasks-cache" / oci_key, ignore_errors=True)
+
+    # 3d4. If a stale target cannot be deleted (e.g., locked directory), keep the
+    # marker and fail closed (false) instead of approving an incomplete cache.
+    locked_parent = tmp / "locked-parent"
+    locked_entry = locked_parent / "stuck-entry"
+    locked_entry.mkdir(parents=True, exist_ok=True)
+    (locked_entry / "file").write_text("stuck\n")
+    cache_id_hex = hashlib.sha256(str(cache_dir).rstrip("/").encode()).hexdigest()
+    locked_marker = runner_temp / f"mise-remote-tasks-warmup-{cache_id_hex}.pending"
+    locked_marker.write_text(f"{locked_entry}\n")
+    locked_parent.chmod(0o555)
+    try:
+        chk_locked = subprocess.run(["sh", check_script], env=retry_env, capture_output=True, text=True, check=True)
+        assert chk_locked.stdout.strip() == "false", f"locked stale target must emit false, got {chk_locked.stdout!r}"
+        assert locked_marker.exists(), "marker must remain when stale target cannot be removed"
+    finally:
+        locked_parent.chmod(0o755)
+        locked_marker.unlink(missing_ok=True)
+        shutil.rmtree(locked_parent, ignore_errors=True)
+
     # 3e. PowerShell parity when a working pwsh binary is available: timeout tree-kill + RUNNER_TEMP retry cleanup.
     pwsh_bin = shutil.which("pwsh")
     pwsh_ready = False
@@ -614,6 +693,54 @@ sleep 30
         assert not (cache_dir / "config-includes" / f"{cfg_key}.toml").exists(), "pwsh retry must scrub partial config-include"
         assert (cache_dir / "remote-git-tasks-cache" / key_a / "tasks" / "hello.toml").exists(), "pwsh retry must preserve repo-a"
         assert not list(runner_temp.glob("mise-remote-tasks-warmup-*.pending")), "pwsh retry must clear pending marker"
+
+        # PowerShell empty-array Get-MissingWarmupTargets (repo dir exists without
+        # target file) must NOT throw ArgumentNullException in WriteAllLines, and
+        # prepare-cache.ps1 must scrub stale markers before hydration.
+        empty_proj = tmp / "ps-empty-proj"
+        empty_proj.mkdir(exist_ok=True)
+        (empty_proj / "mise.toml").write_text(f'''[task_config]
+includes = ["git::https://github.com/vsh/repo-a.git//tasks/missing.toml?ref={sha_a}"]
+''')
+        ps_empty_env = {
+            **env,
+            "GITHUB_WORKSPACE": str(empty_proj.resolve()),
+            "WORK_DIR": str(empty_proj.resolve()),
+            "PATH": f"{stub_bin}:{os.environ['PATH']}",
+            "RUNNER_TEMP": str(runner_temp),
+        }
+        chk_ps_empty = subprocess.run(
+            ["pwsh", "-NoLogo", "-NoProfile", "-File", check_ps1],
+            env=ps_empty_env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert chk_ps_empty.stdout.strip() == "false", (chk_ps_empty.stdout, chk_ps_empty.stderr)
+        assert not list(runner_temp.glob("mise-remote-tasks-warmup-*.pending"))
+
+        # Verify prepare-cache.ps1 scrubs a stale marker before check runs.
+        ps_stale_dir = cache_dir / "remote-oci-tasks-cache" / oci_key
+        ps_stale_dir.mkdir(parents=True, exist_ok=True)
+        (ps_stale_dir / "partial").write_text("partial\n")
+        ps_cache_id = hashlib.sha256(str(cache_dir).rstrip("/\\").encode()).hexdigest()
+        ps_marker = runner_temp / f"mise-remote-tasks-warmup-{ps_cache_id}.pending"
+        ps_marker.write_text(f"{ps_stale_dir}\n")
+        ps_prep_out = tmp / "ps-prep-out"
+        ps_prep_out.write_text("")
+        ps_prep_env = {
+            **ps_retry_env,
+            "GITHUB_OUTPUT": str(ps_prep_out),
+        }
+        subprocess.run(
+            ["pwsh", "-NoLogo", "-NoProfile", "-File", prepare_ps1],
+            env=ps_prep_env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert not ps_stale_dir.exists(), "prepare-cache.ps1 must scrub stale oci dir"
+        assert not ps_marker.exists(), "prepare-cache.ps1 must clear pending marker"
 
     # Clean warm-up exits 0 and populates the remaining entries.
     warm_env = {**env, "PATH": f"{stub_bin}:/usr/bin:/bin", "RUNNER_TEMP": str(runner_temp)}
