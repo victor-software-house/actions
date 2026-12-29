@@ -151,10 +151,11 @@ active_configs_in_dir() {
 }
 
 # Extract typed remote include string literals (`git::`, `oci::`, `zip::`) from
-# a TOML file as `<kind>\t<url>`, where `<kind>` is `config` before the first
-# top-level `[table]` header and `task` afterwards. Supports comments, single
-# and double quoted strings, and multiline `"""`/`'''` strings with line-ending
-# backslash continuation trimming.
+# a TOML file as `<kind>\t<url>`, where `<kind>` is `config` for top-level
+# `include = ...` entries and `task` for all other entries (including
+# `task_config.includes`, `[task_config]`, and `[tasks.*]`). Supports comments,
+# single and double quoted strings, and multiline `"""`/`'''` strings with
+# line-ending backslash continuation trimming.
 extract_typed_remote_includes_from_file() {
   file="$1"
   [ -f "$file" ] || return 0
@@ -162,22 +163,31 @@ extract_typed_remote_includes_from_file() {
     function emit(val) {
       if (val ~ /\n/ || val ~ /\r/ || val ~ /[[:space:]]/) return
       if (val ~ /^git::.*\/\// || val ~ /^oci::/ || val ~ /^zip::https?:\/\//) {
-        printf "%s\t%s\n", (in_top_level ? "config" : "task"), val
+        printf "%s\t%s\n", (in_config_include ? "config" : "task"), val
       }
     }
     BEGIN {
       state = "normal"
       buf = ""
       trim_ws = 0
-      in_top_level = 1
+      in_table = 0
+      in_config_include = 0
       bracket_depth = 0
+      brace_depth = 0
       sq = sprintf("%c", 39)
     }
     {
       line = $0
       sub(/\r$/, "", line)
-      if (state == "normal" && bracket_depth == 0 && line ~ /^[ \t]*\[/) {
-        in_top_level = 0
+      if (state == "normal" && bracket_depth == 0 && brace_depth == 0) {
+        if (line ~ /^[ \t]*\[/) {
+          in_table = 1
+          in_config_include = 0
+        } else if (!in_table && (line ~ /^[ \t]*("include"|include)[ \t]*=/ || line ~ ("^[ \t]*" sq "include" sq "[ \t]*="))) {
+          in_config_include = 1
+        } else if (line !~ /^[ \t]*(#.*)?$/) {
+          in_config_include = 0
+        }
       }
       n = length(line)
       i = 1
@@ -199,6 +209,14 @@ extract_typed_remote_includes_from_file() {
             continue
           } else if (c == "]") {
             if (bracket_depth > 0) bracket_depth--
+            i++
+            continue
+          } else if (c == "{") {
+            brace_depth++
+            i++
+            continue
+          } else if (c == "}") {
+            if (brace_depth > 0) brace_depth--
             i++
             continue
           } else if (substr(line, i, 3) == "\"\"\"") {

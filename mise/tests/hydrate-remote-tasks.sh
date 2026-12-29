@@ -120,7 +120,7 @@ env -i PATH="$PATH" GITHUB_WORKSPACE="$mono" GITHUB_OUTPUT="$out_nohome" \
 
 # 3. End-to-end hydration against local mock mirror + fallback + symlink escape + completeness check + offline mise execution.
 python3 - "$hydrate_script" "$check_script" "$tmp" <<'PY'
-import base64, hashlib, http.server, io, os, pathlib, subprocess, sys, tarfile, threading
+import base64, hashlib, http.server, io, os, pathlib, shutil, subprocess, sys, tarfile, threading
 
 hydrate_script = sys.argv[1]
 check_script = sys.argv[2]
@@ -287,6 +287,12 @@ printf 'ok\\n' >"{cache_dir}/remote-oci-tasks-cache/{oci_key}/task.sh"
 printf '[env]\\n' >"{cache_dir}/config-includes/{cfg_key}.toml"
 """)
     stub_mise.chmod(0o755)
+    # Top-level dotted task_config.includes MUST be classified as task, not config.
+    (proj / "mise.toml").write_text(f'''task_config.includes = ["git::https://github.com/vsh/repo-a.git//tasks/hello.toml?ref={sha_a}"]
+''')
+    chk_dotted = subprocess.run(["sh", check_script], env=no_mise_env, capture_output=True, text=True, check=True)
+    assert chk_dotted.stdout.strip() == "true", f"expected true for top-level task_config.includes, got {chk_dotted.stdout!r}"
+
     # Even if repo-a is in remote-git-tasks-cache, a top-level include pointing at
     # repo-a MUST still require its config-includes/<key>.toml file.
     (proj / "mise.toml").write_text(f'''include = ["git::https://github.com/vsh/repo-a.git//tasks/hello.toml?ref={sha_a}"]
@@ -298,7 +304,8 @@ includes = ["git::https://github.com/vsh/repo-a.git//tasks/hello.toml?ref={sha_a
     chk_cfg_missing = subprocess.run(["sh", check_script], env=no_mise_env, capture_output=True, text=True, check=True)
     assert chk_cfg_missing.stdout.strip() == "false", f"expected false when top-level config include missing, got {chk_cfg_missing.stdout!r}"
 
-    # Now restore the oci:: + cfg-frag config and prove warm-up succeeds.
+    # Now restore the oci:: + cfg-frag config and prove a timed-out warm-up does
+    # NOT approve saving partially written catalogs.
     (proj / "mise.toml").write_text(f'''include = ["{cfg_inc}"]
 [settings]
 experimental = true
@@ -308,6 +315,39 @@ includes = [
   "oci::{oci_ref}",
 ]
 ''')
+    slow_bin = tmp / "slow-bin"
+    slow_bin.mkdir(exist_ok=True)
+    slow_mise = slow_bin / "mise"
+    slow_mise.write_text(f"""#!/bin/sh
+mkdir -p "{cache_dir}/remote-oci-tasks-cache/{oci_key}" "{cache_dir}/config-includes"
+printf 'partial\\n' >"{cache_dir}/remote-oci-tasks-cache/{oci_key}/task.sh"
+printf '[env]\\n' >"{cache_dir}/config-includes/{cfg_key}.toml"
+sleep 5
+""")
+    slow_mise.chmod(0o755)
+    slow_env = {**env, "PATH": f"{slow_bin}:/usr/bin:/bin", "MISE_REMOTE_TASKS_WARMUP_TIMEOUT": "1"}
+    chk_timeout = subprocess.run(["sh", check_script], env=slow_env, capture_output=True, text=True, check=True)
+    assert chk_timeout.stdout.strip() == "false", f"expected false on timed-out warm-up, got {chk_timeout.stdout!r}"
+    # Clean partial artifacts written by the timed-out stub before testing clean warm-up.
+    shutil.rmtree(cache_dir / "remote-oci-tasks-cache" / oci_key, ignore_errors=True)
+    (cache_dir / "config-includes" / f"{cfg_key}.toml").unlink(missing_ok=True)
+
+    # Also prove perl timeout fallback works when neither timeout nor gtimeout is on PATH.
+    perl_only_bin = tmp / "perl-only-bin"
+    perl_only_bin.mkdir(exist_ok=True)
+    for cmd in ("awk", "basename", "dirname", "ls", "mkdir", "mktemp", "perl", "rm", "sh", "shasum", "sha256sum", "sleep", "sort", "tr", "cut"):
+        found = shutil.which(cmd)
+        if found:
+            dst = perl_only_bin / cmd
+            if not dst.exists():
+                dst.symlink_to(found)
+    perl_slow_env = {**env, "PATH": f"{slow_bin}:{perl_only_bin}", "MISE_REMOTE_TASKS_WARMUP_TIMEOUT": "1"}
+    chk_perl_timeout = subprocess.run(["sh", check_script], env=perl_slow_env, capture_output=True, text=True, check=True)
+    assert chk_perl_timeout.stdout.strip() == "false", f"expected false on perl timed-out warm-up, got {chk_perl_timeout.stdout!r}"
+    shutil.rmtree(cache_dir / "remote-oci-tasks-cache" / oci_key, ignore_errors=True)
+    (cache_dir / "config-includes" / f"{cfg_key}.toml").unlink(missing_ok=True)
+
+    # Clean warm-up exits 0 and populates the remaining entries.
     warm_env = {**env, "PATH": f"{stub_bin}:/usr/bin:/bin"}
     chk_warmed = subprocess.run(["sh", check_script], env=warm_env, capture_output=True, text=True, check=True)
     assert chk_warmed.stdout.strip() == "true", f"expected true after warm-up, got {chk_warmed.stdout!r}"

@@ -112,22 +112,31 @@ function Get-TypedRemoteIncludesFromFile {
     $buf = [Text.StringBuilder]::new()
     $trimWs = $false
     $firstNl = $false
-    $inTopLevel = $true
+    $inTable = $false
+    $inConfigInclude = $false
     $bracketDepth = 0
+    $braceDepth = 0
 
     $emit = {
         param([string]$val)
         if ($val -match '[\r\n\s]') { return }
         if ($val -match '^git::.*//' -or $val -match '^oci::' -or $val -match '^zip::https?://') {
-            $kind = if ($inTopLevel) { 'config' } else { 'task' }
+            $kind = if ($inConfigInclude) { 'config' } else { 'task' }
             $out.Add([pscustomobject]@{ Kind = $kind; Include = $val })
         }
     }
 
     foreach ($rawLine in [IO.File]::ReadLines($FilePath)) {
         $line = $rawLine.TrimEnd("`r")
-        if ($state -eq 'normal' -and $bracketDepth -eq 0 -and $line -match '^[ \t]*\[') {
-            $inTopLevel = $false
+        if ($state -eq 'normal' -and $bracketDepth -eq 0 -and $braceDepth -eq 0) {
+            if ($line -match '^[ \t]*\[') {
+                $inTable = $true
+                $inConfigInclude = $false
+            } elseif (-not $inTable -and $line -match '^[ \t]*("include"|''include''|include)[ \t]*=') {
+                $inConfigInclude = $true
+            } elseif ($line -notmatch '^[ \t]*(#.*)?$') {
+                $inConfigInclude = $false
+            }
         }
         $n = $line.Length
         $i = 0
@@ -144,6 +153,8 @@ function Get-TypedRemoteIncludesFromFile {
                 if ($c -eq '#') { break }
                 if ($c -eq '[') { $bracketDepth++; $i++; continue }
                 if ($c -eq ']') { if ($bracketDepth -gt 0) { $bracketDepth-- }; $i++; continue }
+                if ($c -eq '{') { $braceDepth++; $i++; continue }
+                if ($c -eq '}') { if ($braceDepth -gt 0) { $braceDepth-- }; $i++; continue }
                 if ($i + 2 -lt $n -and $line.Substring($i, 3) -eq '"""') {
                     $state = 'ml_basic'
                     [void]$buf.Clear()

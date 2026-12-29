@@ -129,18 +129,62 @@ if all_includes_cached; then
 fi
 
 # Populate remaining catalogs (such as oci::, zip::, mutable git::, or config
-# includes) once via mise within a 60s bound before the final check.
-if command -v mise >/dev/null 2>&1; then
-  if command -v timeout >/dev/null 2>&1; then
-    (cd "$work_dir" && timeout 60 mise tasks ls >/dev/null 2>&1) ||
-      printf 'Remote task cache warm-up failed or timed out\n' >&2
-  elif command -v gtimeout >/dev/null 2>&1; then
-    (cd "$work_dir" && gtimeout 60 mise tasks ls >/dev/null 2>&1) ||
-      printf 'Remote task cache warm-up failed or timed out\n' >&2
-  else
-    (cd "$work_dir" && mise tasks ls >/dev/null 2>&1) ||
-      printf 'Remote task cache warm-up failed\n' >&2
-  fi
+# includes) once via mise within a bounded timeout before the final check.
+warmup_timeout="${MISE_REMOTE_TASKS_WARMUP_TIMEOUT:-60}"
+case "$warmup_timeout" in
+  ''|*[!0-9]*|0*) warmup_timeout=60 ;;
+esac
+[ "$warmup_timeout" -le 3600 ] 2>/dev/null || warmup_timeout=60
+
+if ! command -v mise >/dev/null 2>&1; then
+  printf 'mise unavailable; skipping remote task cache warm-up\n' >&2
+  emit_result "false"
+  exit 0
+fi
+
+warm_status=0
+if command -v timeout >/dev/null 2>&1; then
+  (cd "$work_dir" && timeout "$warmup_timeout" mise tasks ls >/dev/null 2>&1) || warm_status=$?
+elif command -v gtimeout >/dev/null 2>&1; then
+  (cd "$work_dir" && gtimeout "$warmup_timeout" mise tasks ls >/dev/null 2>&1) || warm_status=$?
+elif command -v perl >/dev/null 2>&1; then
+  (cd "$work_dir" && perl -e '
+    use Errno qw(EINTR);
+    my $secs = shift;
+    my $pid = fork();
+    exit 1 unless defined $pid;
+    if ($pid == 0) {
+      setpgrp(0, 0);
+      exec @ARGV;
+      exit 127;
+    }
+    my $timed_out = 0;
+    local $SIG{ALRM} = sub {
+      $timed_out = 1;
+      kill "TERM", -$pid;
+      select(undef, undef, undef, 0.5);
+      kill "KILL", -$pid;
+    };
+    alarm $secs;
+    my $reaped;
+    do { $reaped = waitpid($pid, 0); } while $reaped < 0 && $! == EINTR;
+    alarm 0;
+    exit($timed_out ? 124 : ($? & 127 ? 128 + ($? & 127) : ($? >> 8)));
+  ' "$warmup_timeout" mise tasks ls >/dev/null 2>&1) || warm_status=$?
+else
+  printf 'No timeout utility available; skipping remote task cache warm-up\n' >&2
+  emit_result "false"
+  exit 0
+fi
+
+if [ "$warm_status" -eq 124 ]; then
+  printf 'Remote task cache warm-up timed out; skipping cache save\n' >&2
+  emit_result "false"
+  exit 0
+elif [ "$warm_status" -ne 0 ]; then
+  printf 'Remote task cache warm-up failed (exit %s); skipping cache save\n' "$warm_status" >&2
+  emit_result "false"
+  exit 0
 fi
 
 if all_includes_cached; then

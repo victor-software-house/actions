@@ -117,29 +117,47 @@ if (Test-AllIncludesCached) {
 }
 
 $miseCmd = Get-Command mise -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($null -ne $miseCmd) {
-    $psi = [Diagnostics.ProcessStartInfo]::new($miseCmd.Source)
-    $psi.Arguments = 'tasks ls'
-    $psi.WorkingDirectory = [IO.Path]::GetFullPath($workDir)
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
-    $psi.UseShellExecute = $false
-    $proc = $null
-    try {
-        $proc = [Diagnostics.Process]::Start($psi)
-        $proc.BeginOutputReadLine()
-        $proc.BeginErrorReadLine()
-        if (-not $proc.WaitForExit(60000)) {
-            try { $proc.Kill($true) } catch {}
-            [Console]::Error.WriteLine('Remote task cache warm-up timed out')
-        } elseif ($proc.ExitCode -ne 0) {
-            [Console]::Error.WriteLine('Remote task cache warm-up failed')
-        }
-    } catch {
-        [Console]::Error.WriteLine('Remote task cache warm-up failed')
-    } finally {
-        if ($null -ne $proc) { $proc.Dispose() }
+if ($null -eq $miseCmd) {
+    [Console]::Error.WriteLine('mise unavailable; skipping remote task cache warm-up')
+    Write-HasFiles 'false'
+    exit 0
+}
+
+$warmupTimeoutSec = 60
+if ($env:MISE_REMOTE_TASKS_WARMUP_TIMEOUT -match '^[1-9][0-9]{0,3}$') {
+    $parsedTimeout = [int]$env:MISE_REMOTE_TASKS_WARMUP_TIMEOUT
+    if ($parsedTimeout -le 3600) { $warmupTimeoutSec = $parsedTimeout }
+}
+
+$psi = [Diagnostics.ProcessStartInfo]::new($miseCmd.Source)
+$psi.Arguments = 'tasks ls'
+$psi.WorkingDirectory = [IO.Path]::GetFullPath($workDir)
+$psi.RedirectStandardOutput = $true
+$psi.RedirectStandardError = $true
+$psi.UseShellExecute = $false
+$proc = $null
+$warmOk = $false
+try {
+    $proc = [Diagnostics.Process]::Start($psi)
+    $proc.BeginOutputReadLine()
+    $proc.BeginErrorReadLine()
+    if (-not $proc.WaitForExit($warmupTimeoutSec * 1000)) {
+        try { $proc.Kill($true) } catch {}
+        [Console]::Error.WriteLine('Remote task cache warm-up timed out; skipping cache save')
+    } elseif ($proc.ExitCode -ne 0) {
+        [Console]::Error.WriteLine("Remote task cache warm-up failed (exit $($proc.ExitCode)); skipping cache save")
+    } else {
+        $warmOk = $true
     }
+} catch {
+    [Console]::Error.WriteLine('Remote task cache warm-up failed; skipping cache save')
+} finally {
+    if ($null -ne $proc) { $proc.Dispose() }
+}
+
+if (-not $warmOk) {
+    Write-HasFiles 'false'
+    exit 0
 }
 
 if (Test-AllIncludesCached) {
