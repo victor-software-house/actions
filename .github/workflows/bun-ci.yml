@@ -135,7 +135,7 @@ jobs:
       # run saved one. A caller with no lock file keeps the default key.
       - name: Install locked tools
         timeout-minutes: 5
-        uses: victor-software-house/actions/mise@e530c25c67f447c5d10e6987e499c27831775cc4 # main, 2026-12-29
+        uses: victor-software-house/actions/mise@7625923c414400007b9867e7dfbd4806f2adc7b7 # main, 2026-12-29
         env:
           MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
         with:

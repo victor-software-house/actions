@@ -335,7 +335,7 @@ jobs:
         if: needs.changes.outputs.scope != 'docs' || env.TOOLCHAIN_ALWAYS == 'true'
         continue-on-error: true
         timeout-minutes: 3
-        uses: victor-software-house/actions/mise@e530c25c67f447c5d10e6987e499c27831775cc4 # main, 2026-12-29
+        uses: victor-software-house/actions/mise@7625923c414400007b9867e7dfbd4806f2adc7b7 # main, 2026-12-29
         env:
           RUSTUP_DOWNLOAD_TIMEOUT: "30"
           MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
@@ -383,7 +383,7 @@ jobs:
         id: toolchain-retry
         if: steps.toolchain.outcome == 'failure'
         timeout-minutes: 5
-        uses: victor-software-house/actions/mise@e530c25c67f447c5d10e6987e499c27831775cc4 # main, 2026-12-29
+        uses: victor-software-house/actions/mise@7625923c414400007b9867e7dfbd4806f2adc7b7 # main, 2026-12-29
         env:
           RUSTUP_DOWNLOAD_TIMEOUT: "30"
           MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
@@ -402,7 +402,7 @@ jobs:
       - name: Install the tools without Rust
         if: needs.changes.outputs.scope == 'docs'
         timeout-minutes: 3
-        uses: victor-software-house/actions/mise@e530c25c67f447c5d10e6987e499c27831775cc4 # main, 2026-12-29
+        uses: victor-software-house/actions/mise@7625923c414400007b9867e7dfbd4806f2adc7b7 # main, 2026-12-29
         env:
           MISE_DISABLE_TOOLS: rust
         with:
