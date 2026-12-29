@@ -751,6 +751,35 @@ includes = ["git::https://github.com/vsh/repo-a.git//tasks/missing.toml?ref={sha
         assert not ps_stale_dir.exists(), "prepare-cache.ps1 must scrub stale oci dir"
         assert not ps_marker.exists(), "prepare-cache.ps1 must clear pending marker"
 
+        # Verify Clear-WarmupPendingFile prunes removed targets while retaining locked ones.
+        if os.geteuid() != 0:  # root bypasses directory permission bits
+            ps_locked_parent = tmp / "ps-locked-parent"
+            ps_locked_entry = ps_locked_parent / "stuck-entry"
+            ps_removable_entry = tmp / "ps-removable-entry"
+            ps_locked_entry.mkdir(parents=True, exist_ok=True)
+            (ps_locked_entry / "file").write_text("stuck\n")
+            ps_removable_entry.mkdir(parents=True, exist_ok=True)
+            (ps_removable_entry / "file").write_text("gone\n")
+            ps_marker.write_text(f"{ps_removable_entry}\n{ps_locked_entry}\n")
+            ps_locked_parent.chmod(0o555)
+            try:
+                chk_ps_locked = subprocess.run(
+                    ["pwsh", "-NoLogo", "-NoProfile", "-File", check_ps1],
+                    env=ps_retry_env,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                assert chk_ps_locked.stdout.strip() == "false", (chk_ps_locked.stdout, chk_ps_locked.stderr)
+                assert not ps_removable_entry.exists(), "pwsh must delete removable sibling entry"
+                assert ps_marker.exists(), "pwsh marker must remain when stale target cannot be removed"
+                assert ps_marker.read_text().splitlines() == [str(ps_locked_entry)], ps_marker.read_text()
+            finally:
+                ps_locked_parent.chmod(0o755)
+                ps_marker.unlink(missing_ok=True)
+                shutil.rmtree(ps_locked_parent, ignore_errors=True)
+                shutil.rmtree(ps_removable_entry, ignore_errors=True)
+
     # Clean warm-up exits 0 and populates the remaining entries.
     warm_env = {**env, "PATH": f"{stub_bin}:/usr/bin:/bin", "RUNNER_TEMP": str(runner_temp)}
     chk_warmed = subprocess.run(["sh", check_script], env=warm_env, capture_output=True, text=True, check=True)

@@ -567,13 +567,16 @@ discard_and_prune_pending_file() {
     return 0
   fi
   if _dapp_tmp=$(mktemp "${_dapp_pending}.tmp.XXXXXX"); then
+    _dapp_ok=1
     while IFS= read -r _dapp_path; do
       [ -n "$_dapp_path" ] || continue
       if [ -e "$_dapp_path" ] || [ -L "$_dapp_path" ]; then
-        printf '%s\n' "$_dapp_path"
+        printf '%s\n' "$_dapp_path" || { _dapp_ok=0; break; }
       fi
-    done <"$_dapp_pending" >"$_dapp_tmp"
-    mv -f "$_dapp_tmp" "$_dapp_pending"
+    done <"$_dapp_pending" >"$_dapp_tmp" || _dapp_ok=0
+    if [ "$_dapp_ok" -ne 1 ] || ! mv -f "$_dapp_tmp" "$_dapp_pending"; then
+      rm -f "$_dapp_tmp"
+    fi
   fi
   return 1
 }
