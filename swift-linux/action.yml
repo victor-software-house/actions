@@ -34,13 +34,9 @@ inputs:
     default: victor-software-house/swift-linux-toolchain
   mirror-url:
     description: >-
-      The release mirror's address for OIDC download acceleration; empty
-      downloads from GitHub
-    default: ""
-  mirror-key:
-    description: >-
-      The key in the user name of a CI job's mirror login; empty sends none
-    default: ""
+      Base URL of the release mirror edge issuer for mTLS download
+      acceleration; set to empty to download directly from GitHub
+    default: "https://releases.vsh.dev"
   fallback-upstream:
     description: >-
       Allow mise to install upstream Swift when a modular release asset is
@@ -82,6 +78,34 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Check edge-relay for the release mirror
+      id: relay-check
+      if: runner.os == 'Linux'
+      shell: sh
+      env:
+        MIRROR_URL: ${{ inputs.mirror-url }}
+      run: sh "${{ github.action_path }}/check-relay.sh"
+
+    - name: Start edge-relay for the release mirror
+      id: relay
+      if: steps.relay-check.outputs.start == 'true'
+      continue-on-error: true
+      uses: victor-software-house/edge-relay@e64b072e6fce461bc4e4b730afb0b73470a87977 # main, 2026-12-29
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      with:
+        issuer: ${{ steps.relay-check.outputs.issuer }}
+        hosts: ${{ steps.relay-check.outputs.hosts }}
+        version: v0.0.1
+
+    - name: Export edge-relay environment
+      if: steps.relay.outcome == 'success'
+      shell: sh
+      env:
+        RELAY_CA_CERT: ${{ steps.relay.outputs.ca-cert }}
+        RELAY_HOSTS_CSV: ${{ steps.relay-check.outputs.hosts-csv }}
+      run: sh "${{ github.action_path }}/export-relay.sh"
+
     - id: setup
       shell: sh
       env:
@@ -92,7 +116,6 @@ runs:
         USE_RUNNER_SWIFT: ${{ inputs.use-runner-swift }}
         TOOLCHAIN_REPO: ${{ inputs.toolchain-repo }}
         MIRROR_URL: ${{ inputs.mirror-url }}
-        MIRROR_KEY: ${{ inputs.mirror-key }}
         FALLBACK_UPSTREAM: ${{ inputs.fallback-upstream }}
         INSTALL_DIR: ${{ inputs.install-dir }}
         DISABLE_MISE_SWIFT: ${{ inputs.disable-mise-swift }}

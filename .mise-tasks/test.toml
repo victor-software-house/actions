@@ -3,7 +3,16 @@
 ["test:mise"]
 description = "Run mise action shell unit tests"
 tags = ["check"]
-depends = ["test:mise:prepare", "test:mise:version", "test:mise:remote-tasks"]
+depends = [
+  "test:mise:mirror",
+  "test:mise:prepare",
+  "test:mise:version",
+  "test:mise:remote-tasks",
+]
+
+["test:mise:mirror"]
+description = "Test mise/check-relay.sh and mise/route-mirror.sh edge-relay routing and fallbacks"
+file = "mise/tests/route-mirror.sh"
 
 ["test:mise:prepare"]
 description = "Test mise/prepare-cache.sh lock-hash and runner Swift reuse rules"
@@ -16,3 +25,8 @@ file = "mise/tests/resolve-version.sh"
 ["test:mise:remote-tasks"]
 description = "Test mise remote-task discovery, cache keys, and tarball hydration"
 file = "mise/tests/hydrate-remote-tasks.sh"
+
+["test:r2-credentials"]
+description = "Test r2-credentials edge-relay mTLS exchange, masking, drop, and fallbacks"
+tags = ["check"]
+file = "r2-credentials/tests/r2-credentials.sh"

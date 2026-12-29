@@ -231,13 +231,145 @@ if run_case no_fallback SWIFT_VERSION_INPUT=6.4.99 SWIFT_COMPONENTS=core FALLBAC
   exit 1
 fi
 
-# 8. SHA-256 mismatch exits non-zero.
+# 8. Active edge-relay mirror serves archives with no Authorization header, while bad mirror SHA falls back to upstream.
+mirror_srv="$tmp/mirror-srv"
+mirror_prefix="$mirror_srv/victor-software-house/swift-linux-toolchain/releases/download/swift-6.4.4-ubuntu26.04"
+mkdir -p "$mirror_prefix"
+cp "$repo_prefix/swift-6.4.4-ubuntu26.04-x86_64-core.tar.zst" "$mirror_prefix/"
+printf 'corrupt-mirror-archive\n' >"$mirror_prefix/swift-6.4.4-ubuntu26.04-x86_64-format.tar.zst"
+
+mirror_port_file="$tmp/mirror-port"
+mirror_log="$tmp/mirror-requests.log"
+: >"$mirror_log"
+python3 - "$mirror_srv" "$mirror_port_file" "$mirror_log" <<'PY' &
+import functools
+import http.server
+import sys
+from pathlib import Path
+
+root = sys.argv[1]
+port_file = Path(sys.argv[2])
+log_file = Path(sys.argv[3])
+
+class LoggingHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+    def do_GET(self):
+        auth = self.headers.get("Authorization") or ""
+        with log_file.open("a", encoding="utf-8") as f:
+            f.write(f"{self.path}|{auth}\n")
+        super().do_GET()
+
+handler = functools.partial(LoggingHandler, directory=root)
+httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+port_file.write_text(str(httpd.server_address[1]), encoding="utf-8")
+httpd.serve_forever()
+PY
+mirror_pid=$!
+cleanup_all() {
+  kill "$mirror_pid" 2>/dev/null || true
+  wait "$mirror_pid" 2>/dev/null || true
+  cleanup
+}
+trap cleanup_all EXIT
+
+wait_tries=0
+while [ ! -s "$mirror_port_file" ]; do
+  wait_tries=$((wait_tries + 1))
+  [ "$wait_tries" -lt 50 ] || {
+    echo "FAIL: mock mirror HTTP server failed to bind" >&2
+    exit 1
+  }
+  sleep 0.1
+done
+mirror_url="http://127.0.0.1:$(cat "$mirror_port_file")"
+
+mirror_install="$tmp/rtemp/mod-mirror"
+run_case modular_mirror MISE_ENV=ci,swift SWIFT_COMPONENTS=core,format INSTALL_DIR="$mirror_install" \
+  MIRROR_URL="$mirror_url" EDGE_RELAY_ACTIVE=1 EDGE_RELAY_HOSTS=127.0.0.1 >/dev/null 2>&1
+[ "$(out_val modular_mirror source)" = "modular" ] || {
+  echo "FAIL case 8 source" >&2
+  exit 1
+}
+[ -x "$mirror_install/usr/bin/swift" ] || {
+  echo "FAIL case 8 swift bin missing" >&2
+  exit 1
+}
+[ -x "$mirror_install/usr/bin/swift-format" ] || {
+  echo "FAIL case 8 format fallback bin missing" >&2
+  exit 1
+}
+grep -q 'swift-6.4.4-ubuntu26.04-x86_64-core.tar.zst|$' "$mirror_log" || {
+  echo "FAIL case 8 mirror request missing or carried Authorization header" >&2
+  exit 1
+}
+! grep -q '/token' "$mirror_log" || {
+  echo "FAIL case 8 must not call /token" >&2
+  exit 1
+}
+
+# 9. Active edge-relay for a different host warns and skips the mirror, downloading from upstream.
+before_mirror_reqs=$(wc -l <"$mirror_log" | tr -d ' ')
+mismatch_install="$tmp/rtemp/mod-mismatch"
+mismatch_err=$(run_case modular_mismatch MISE_ENV=ci,swift SWIFT_COMPONENTS=core INSTALL_DIR="$mismatch_install" \
+  MIRROR_URL="$mirror_url" EDGE_RELAY_ACTIVE=1 EDGE_RELAY_HOSTS=other.example.com 2>&1 >/dev/null)
+after_mirror_reqs=$(wc -l <"$mirror_log" | tr -d ' ')
+[ "$before_mirror_reqs" = "$after_mirror_reqs" ] || {
+  echo "FAIL case 9 must not hit mirror when EDGE_RELAY_HOSTS mismatches" >&2
+  exit 1
+}
+[ "$(out_val modular_mismatch source)" = "modular" ] || {
+  echo "FAIL case 9 source" >&2
+  exit 1
+}
+printf '%s' "$mismatch_err" | grep -q '::warning::edge-relay is active for other.example.com, not 127.0.0.1' || {
+  echo "FAIL case 9 warning" >&2
+  exit 1
+}
+
+# 10. export-relay.sh exports EDGE_RELAY_HOSTS and merges pre-existing NODE_EXTRA_CA_CERTS.
+exp_env="$tmp/swift-export-env"
+: >"$exp_env"
+mkdir -p "$tmp/rtemp-swift-merge"
+swift_existing_ca="$tmp/swift-existing.crt"
+swift_relay_ca="$tmp/swift-relay.crt"
+printf 'SWIFT-EXISTING-CA' >"$swift_existing_ca"
+printf 'SWIFT-RELAY-CA\n' >"$swift_relay_ca"
+env -i PATH="/usr/bin:/bin" \
+  GITHUB_ENV="$exp_env" \
+  RUNNER_TEMP="$tmp/rtemp-swift-merge" \
+  NODE_EXTRA_CA_CERTS="$swift_existing_ca" \
+  RELAY_OS="Linux" \
+  LINUX_CA_CERT_PATH="$swift_relay_ca" \
+  RELAY_CA_CERT="$tmp/private/ca.crt" \
+  RELAY_HOSTS_CSV="releases.vsh.dev,nix-cache.vsh.dev" \
+  sh "$repo_root/swift-linux/export-relay.sh"
+swift_bundle="$tmp/rtemp-swift-merge/edge-relay-ca-bundle.crt"
+[ "$(sed -n 's/^EDGE_RELAY_HOSTS=//p' "$exp_env")" = "releases.vsh.dev,nix-cache.vsh.dev" ] || {
+  echo "FAIL case 10 EDGE_RELAY_HOSTS" >&2
+  exit 1
+}
+[ "$(sed -n 's/^NODE_EXTRA_CA_CERTS=//p' "$exp_env")" = "$swift_bundle" ] || {
+  echo "FAIL case 10 bundle path" >&2
+  exit 1
+}
+grep -qx 'SWIFT-EXISTING-CA' "$swift_bundle" || {
+  echo "FAIL case 10 existing CA" >&2
+  exit 1
+}
+grep -qx 'SWIFT-RELAY-CA' "$swift_bundle" || {
+  echo "FAIL case 10 relay CA" >&2
+  exit 1
+}
+
+# 11. SHA-256 mismatch exits non-zero.
 printf '0000000000000000000000000000000000000000000000000000000000000000  swift-6.4.4-ubuntu26.04-x86_64-docc.tar.zst\n' \
   >"$repo_prefix/swift-6.4.4-ubuntu26.04-x86_64.sha256sums"
 rm -rf "$tmp/rtemp/badsha"
 if run_case bad_sha MISE_ENV=ci,swift SWIFT_COMPONENTS=docc INSTALL_DIR="$tmp/rtemp/badsha" >/dev/null 2>&1; then
-  echo "FAIL case 8: SHA mismatch should fail" >&2
+  echo "FAIL case 11: SHA mismatch should fail" >&2
   exit 1
 fi
 
-echo "✔ swift-linux/setup.sh: all 8 cases passed"
+echo "✔ swift-linux/setup.sh: all 11 cases passed"

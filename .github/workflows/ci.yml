@@ -27,23 +27,20 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     name: Verify
     runs-on: ubuntu-26.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     permissions:
       contents: read
-      # The mise action exchanges the job's OIDC token for a session token.
+      # The mise action starts edge-relay with the job's OIDC token.
       id-token: write
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The key and the job's OIDC token take mise's downloads through the
-      # release mirror; a fork's pull request gets neither and uses GitHub.
+      # edge-relay routes mise's downloads through the release mirror over
+      # mTLS; a fork's pull request gets no OIDC token and uses GitHub.
       - name: Install locked tools
         uses: ./mise
-        with:
-          mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
-          mirror-key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
       - name: Verify
         run: mise run verify
 
@@ -54,7 +51,7 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     name: mbx cache
     runs-on: ubuntu-26.04
-    timeout-minutes: 5
+    timeout-minutes: 7
     permissions:
       contents: read
       # The action exchanges it for the remote cache's credentials.
@@ -82,7 +79,7 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     name: Build cache
     runs-on: ubuntu-26.04
-    timeout-minutes: 5
+    timeout-minutes: 7
     permissions:
       contents: read
       # The credentials action exchanges it for the build cache's credentials.
@@ -97,8 +94,6 @@ jobs:
         id: credentials
         uses: ./r2-credentials
         with:
-          endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
-          key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
           ttl-minutes: 10
       # A fork's pull request gets no credentials. Any other run that got
       # none fails here, since the restore needs them.
@@ -128,8 +123,6 @@ jobs:
         if: steps.credentials.outputs.mode == 'read-write'
         uses: ./r2-credentials
         with:
-          endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
-          key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
           ttl-minutes: 10
       - name: Save the probe
         if: steps.write_credentials.outputs.mode == 'read-write'
@@ -139,13 +132,13 @@ jobs:
           scope: actions-ci-probe
 
   # Verifies modular Swift Linux installation (core + format overlay) through the
-  # release mirror using OIDC authentication, matching a different version from
+  # release mirror over edge-relay mTLS, matching a different version from
   # the runner's preinstalled Swift.
   swift-linux:
     if: ${{ !github.event.pull_request.draft }}
     name: Swift Linux
     runs-on: ubuntu-26.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     permissions:
       contents: read
       id-token: write
@@ -160,7 +153,5 @@ jobs:
         with:
           version: "6.4.4"
           components: core,format
-          mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
-          mirror-key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
       - name: Verify installed Swift binaries
         run: test "${{ steps.swift.outputs.source }}" = "modular" && swift --version && swift format --version

@@ -18,11 +18,6 @@ paths:
       - missing-timeout
       # mise-action renders cache_key as a Handlebars template.
       - '"\{\{env\.MISE_LOCK_HASH\}\}" is not an expression.+'
-  mise/action.yml:
-    ignore:
-      # The step refuses a mirror-url that contains any character outside
-      # A-Za-z0-9._~:/-, a newline included, before it writes GITHUB_ENV.
-      - 'untrusted input from the variable MIRROR_URL \(inputs\.mirror-url\) is written to \$GITHUB_ENV.+'
   .github/workflows/renovate.yml:
     ignore:
       # The Scope job's token lists every repository of one visibility, and a
