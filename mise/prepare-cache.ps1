@@ -1,8 +1,12 @@
 # Prepares mise cache inputs on Windows runners before mise-action runs.
-# Persists MISE_DISABLE_TOOLS and writes a deterministic lockfile cache key.
+# Persists MISE_DISABLE_TOOLS, writes a deterministic lockfile cache key, and
+# computes remote-tasks cache outputs across ancestor mise configs.
 $ErrorActionPreference = 'Stop'
 
+. (Join-Path $PSScriptRoot 'remote-tasks-lib.ps1')
+
 $workDir = if ($env:WORK_DIR) { $env:WORK_DIR } else { '.' }
+$repoRoot = if ($env:GITHUB_WORKSPACE) { $env:GITHUB_WORKSPACE } else { '' }
 $installMode = if ($env:INSTALL_MODE) { $env:INSTALL_MODE } else { 'true' }
 $cacheKeyInput = if ($env:CACHE_KEY_INPUT) { $env:CACHE_KEY_INPUT } else { '' }
 $miseEnvList = if ($env:INPUT_MISE_ENV) { $env:INPUT_MISE_ENV } elseif ($env:MISE_ENV) { $env:MISE_ENV } else { '' }
@@ -113,7 +117,26 @@ if (-not $cacheKeyInput) {
     }
 }
 
+$remoteTasksCacheDir = Resolve-MiseCacheDir
+$remoteIncludes = Get-RemoteIncludes -WorkDir $workDir -RepoRoot $repoRoot -OsSuffix $osSuffix -MiseEnvList $miseEnvList
+$utcDay = if ($env:MISE_REMOTE_TASKS_UTC_DAY) { $env:MISE_REMOTE_TASKS_UTC_DAY } else { [DateTime]::UtcNow.ToString('yyyy-MM-dd') }
+$remoteTasksCacheKey = Get-RemoteTasksCacheKey -OsSuffix $osSuffix -Includes $remoteIncludes -UtcDay $utcDay
+$hasPinnedGitHubGitTasks = 'false'
+foreach ($inc in $remoteIncludes) {
+    if ($null -ne (Parse-PinnedGitHubGitInclude -Entry $inc)) {
+        $hasPinnedGitHubGitTasks = 'true'
+        break
+    }
+}
+
 if ($env:GITHUB_OUTPUT) {
-    $out = "disable_tools=$disableTools`nlock_hash=$lockHash`ncache_key=$cacheKeyOut`n"
-    [IO.File]::AppendAllText($env:GITHUB_OUTPUT, $out, [Text.UTF8Encoding]::new($false))
+    $out = @(
+        "disable_tools=$disableTools",
+        "lock_hash=$lockHash",
+        "cache_key=$cacheKeyOut",
+        "remote_tasks_cache_dir=$remoteTasksCacheDir",
+        "remote_tasks_cache_key=$remoteTasksCacheKey",
+        "has_pinned_github_git_tasks=$hasPinnedGitHubGitTasks"
+    ) -join "`n"
+    [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "$out`n", [Text.UTF8Encoding]::new($false))
 }

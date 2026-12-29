@@ -56,6 +56,11 @@ A run on the default branch saves the cache that pull requests read.
 
 - When `cache_key` is empty and active `mise*.lock` files exist, the action hashes those lockfiles, the active `[tools]` sections, `install`, and `MISE_DISABLE_TOOLS`.
   Edits to tasks, env, settings, comments, or `mise.dev.lock` do not bust the CI tools cache.
+- When `remote_tasks_cache` is enabled (the default), the action scans active `mise*.toml` files from the repository root down to `working_directory`.
+  If any declare remote includes (`git::`, `oci::`, or `zip::`), it restores and saves `mise`'s remote task cache directories under a content-addressed key.
+  Immutable pinned refs (`?ref=<40-hex-sha>` and `@sha256:<64-hex>`) reuse a stable key; mutable refs add the UTC date so they refresh daily.
+  On a cache miss, pinned GitHub `git::` checkouts hydrate from immutable commit tarballs (`/<owner>/<repo>/archive/<sha>.tar.gz`) through the release mirror when available.
+  If the mirror is unavailable, hydration falls back to GitHub archives and then `mise`'s native clone, eliminating repeated Git Smart HTTP clones across parallel jobs.
 - On Windows runners, mirror routing and cache-key preparation run in native PowerShell (`pwsh`) via `route-mirror.ps1` and `prepare-cache.ps1` instead of POSIX `sh`.
 - On Linux, `use-runner-swift` checks the runner's `swift --version` against the highest-precedence active Swift pin (including simple `{ version = "...", os = ["linux"] }` inline tables).
   On an exact match, the action appends `swift` to `MISE_DISABLE_TOOLS` and reuses the runner toolchain.
@@ -77,6 +82,7 @@ A run on the default branch saves the cache that pull requests read.
 | `cache_save_post` | `true` | Saves the cache after the job; `false` saves it right after the install |
 | `cache_save` | `true` | `false` only reads the cache |
 | `cache_key_prefix` | `mise-v1` | The default key's prefix; change it to start a new cache |
+| `remote_tasks_cache` | `true` | Restore, pre-hydrate pinned GitHub `git::` task checkouts, and save `mise`'s remote task caches; `false` turns it off |
 | `use-runner-swift` | `true` | On Linux, skip `mise`'s Swift install when the runner already ships the exact pinned Swift release |
 | `sha256` | empty | The checksum the mise binary must match, beside the signed checksums |
 

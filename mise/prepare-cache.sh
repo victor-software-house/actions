@@ -3,12 +3,19 @@
 # 1. On Linux, skips mise Swift when the runner already ships the pinned release.
 # 2. When no explicit cache_key is set and active lockfiles exist, writes a
 #    cache_key template keyed on those lockfiles and active [tools] sections.
+# 3. Discovers active remote task/config includes (git::, oci::, zip::) across
+#    ancestor configs and computes the remote-tasks cache directory and key.
 set -eu
+
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+# shellcheck source=mise/remote-tasks-lib.sh
+. "$script_dir/remote-tasks-lib.sh"
 
 work_dir="${WORK_DIR:-.}"
 if [ -z "$work_dir" ]; then
   work_dir="."
 fi
+repo_root="${GITHUB_WORKSPACE:-}"
 install_mode="${INSTALL_MODE:-true}"
 cache_key_input="${CACHE_KEY_INPUT:-}"
 use_runner_swift="${USE_RUNNER_SWIFT:-true}"
@@ -176,14 +183,6 @@ has_csv_token() {
   esac
 }
 
-hash_stdin() {
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum | awk '{print $1}'
-  else
-    shasum -a 256 | awk '{print $1}'
-  fi
-}
-
 # Build active config paths in highest-to-lowest mise precedence order.
 # Later entries in comma-separated MISE_ENV override earlier entries.
 active_configs_high_to_low() {
@@ -313,8 +312,29 @@ if [ -z "$cache_key_input" ]; then
   fi
 fi
 
+remote_tasks_cache_dir=$(resolve_mise_cache_dir "$runner_os")
+remote_includes=$(collect_remote_includes "$work_dir" "$repo_root" "$os_suffix" "$mise_env_list")
+remote_tasks_cache_key=$(remote_tasks_cache_key_for_includes "$os_suffix" "$remote_includes" "${MISE_REMOTE_TASKS_UTC_DAY:-}")
+has_pinned_github_git_tasks="false"
+if [ -n "$remote_includes" ]; then
+  while IFS= read -r inc; do
+    [ -n "$inc" ] || continue
+    if parse_pinned_github_git_include "$inc" >/dev/null; then
+      has_pinned_github_git_tasks="true"
+      break
+    fi
+  done <<EOF
+$remote_includes
+EOF
+fi
+
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
-  printf 'disable_tools=%s\n' "$disable_tools" >>"$GITHUB_OUTPUT"
-  printf 'lock_hash=%s\n' "$lock_hash" >>"$GITHUB_OUTPUT"
-  printf 'cache_key=%s\n' "$cache_key_out" >>"$GITHUB_OUTPUT"
+  {
+    printf 'disable_tools=%s\n' "$disable_tools"
+    printf 'lock_hash=%s\n' "$lock_hash"
+    printf 'cache_key=%s\n' "$cache_key_out"
+    printf 'remote_tasks_cache_dir=%s\n' "$remote_tasks_cache_dir"
+    printf 'remote_tasks_cache_key=%s\n' "$remote_tasks_cache_key"
+    printf 'has_pinned_github_git_tasks=%s\n' "$has_pinned_github_git_tasks"
+  } >>"$GITHUB_OUTPUT"
 fi

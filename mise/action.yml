@@ -49,6 +49,11 @@ inputs:
   cache_key_prefix:
     description: The prefix of the default tools cache key; change it to start a new cache
     default: mise-v1
+  remote_tasks_cache:
+    description: >-
+      Restore, pre-hydrate pinned GitHub git:: task checkouts, and save mise's
+      remote task caches; "false" turns it off
+    default: "true"
   use-runner-swift:
     description: >-
       Skip mise swift install on Linux when the runner already ships the exact
@@ -203,6 +208,47 @@ runs:
         RUNNER_OS: ${{ runner.os }}
       run: '& "$env:GITHUB_ACTION_PATH/prepare-cache.ps1"'
 
+    - name: Restore remote tasks cache
+      id: restore-remote-tasks
+      if: >-
+        inputs.remote_tasks_cache != 'false'
+        && (steps.prepare.outputs.remote_tasks_cache_key || steps.prepare-win.outputs.remote_tasks_cache_key) != ''
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ steps.prepare.outputs.remote_tasks_cache_dir || steps.prepare-win.outputs.remote_tasks_cache_dir }}/remote-git-tasks-cache
+          ${{ steps.prepare.outputs.remote_tasks_cache_dir || steps.prepare-win.outputs.remote_tasks_cache_dir }}/remote-oci-tasks-cache
+          ${{ steps.prepare.outputs.remote_tasks_cache_dir || steps.prepare-win.outputs.remote_tasks_cache_dir }}/remote-zip-tasks-cache
+          ${{ steps.prepare.outputs.remote_tasks_cache_dir || steps.prepare-win.outputs.remote_tasks_cache_dir }}/config-includes
+        key: ${{ steps.prepare.outputs.remote_tasks_cache_key || steps.prepare-win.outputs.remote_tasks_cache_key }}
+
+    - name: Hydrate pinned GitHub remote git tasks
+      if: >-
+        runner.os != 'Windows'
+        && inputs.remote_tasks_cache != 'false'
+        && steps.restore-remote-tasks.outputs.cache-hit != 'true'
+        && steps.prepare.outputs.has_pinned_github_git_tasks == 'true'
+      shell: sh
+      env:
+        WORK_DIR: ${{ inputs.working_directory }}
+        INPUT_MISE_ENV: ${{ inputs.mise_env }}
+        RUNNER_OS: ${{ runner.os }}
+      run: sh "${{ github.action_path }}/hydrate-remote-tasks.sh"
+
+    - name: Hydrate pinned GitHub remote git tasks (Windows)
+      if: >-
+        runner.os == 'Windows'
+        && inputs.remote_tasks_cache != 'false'
+        && steps.restore-remote-tasks.outputs.cache-hit != 'true'
+        && steps.prepare-win.outputs.has_pinned_github_git_tasks == 'true'
+      shell: pwsh
+      env:
+        WORK_DIR: ${{ inputs.working_directory }}
+        INPUT_MISE_ENV: ${{ inputs.mise_env }}
+        RUNNER_OS: ${{ runner.os }}
+      run: '& "$env:GITHUB_ACTION_PATH/hydrate-remote-tasks.ps1"'
+
     # The fork applies MISE_URL_REPLACEMENTS to its own downloads of mise
     # (the binary, SHASUMS256.txt, its signature and the packslip), after it
     # restores the tools cache, so a cache hit downloads nothing. It falls
@@ -224,3 +270,61 @@ runs:
         cache_save: ${{ inputs.cache_save }}
         cache_key_prefix: ${{ inputs.cache_key_prefix }}
         sha256: ${{ inputs.sha256 }}
+
+    - name: Check remote tasks cache contents
+      id: check-remote-tasks
+      if: >-
+        runner.os != 'Windows'
+        && inputs.remote_tasks_cache != 'false'
+        && inputs.cache_save != 'false'
+        && steps.restore-remote-tasks.outputs.cache-hit != 'true'
+        && steps.prepare.outputs.remote_tasks_cache_key != ''
+      shell: sh
+      env:
+        REMOTE_CACHE_DIR: ${{ steps.prepare.outputs.remote_tasks_cache_dir }}
+      run: |
+        has_files="false"
+        for sub in remote-git-tasks-cache remote-oci-tasks-cache remote-zip-tasks-cache config-includes; do
+          dir="$REMOTE_CACHE_DIR/$sub"
+          if [ -d "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
+            has_files="true"
+            break
+          fi
+        done
+        printf 'has_files=%s\n' "$has_files" >>"$GITHUB_OUTPUT"
+
+    - name: Check remote tasks cache contents (Windows)
+      id: check-remote-tasks-win
+      if: >-
+        runner.os == 'Windows'
+        && inputs.remote_tasks_cache != 'false'
+        && inputs.cache_save != 'false'
+        && steps.restore-remote-tasks.outputs.cache-hit != 'true'
+        && steps.prepare-win.outputs.remote_tasks_cache_key != ''
+      shell: pwsh
+      env:
+        REMOTE_CACHE_DIR: ${{ steps.prepare-win.outputs.remote_tasks_cache_dir }}
+      run: |
+        $hasFiles = 'false'
+        foreach ($sub in @('remote-git-tasks-cache', 'remote-oci-tasks-cache', 'remote-zip-tasks-cache', 'config-includes')) {
+          $dir = Join-Path $env:REMOTE_CACHE_DIR $sub
+          if ((Test-Path -LiteralPath $dir -PathType Container) -and (Get-ChildItem -LiteralPath $dir -Force | Select-Object -First 1)) {
+            $hasFiles = 'true'
+            break
+          }
+        }
+        [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "has_files=$hasFiles`n", [Text.UTF8Encoding]::new($false))
+
+    - name: Save remote tasks cache
+      if: >-
+        steps.check-remote-tasks.outputs.has_files == 'true'
+        || steps.check-remote-tasks-win.outputs.has_files == 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ steps.prepare.outputs.remote_tasks_cache_dir || steps.prepare-win.outputs.remote_tasks_cache_dir }}/remote-git-tasks-cache
+          ${{ steps.prepare.outputs.remote_tasks_cache_dir || steps.prepare-win.outputs.remote_tasks_cache_dir }}/remote-oci-tasks-cache
+          ${{ steps.prepare.outputs.remote_tasks_cache_dir || steps.prepare-win.outputs.remote_tasks_cache_dir }}/remote-zip-tasks-cache
+          ${{ steps.prepare.outputs.remote_tasks_cache_dir || steps.prepare-win.outputs.remote_tasks_cache_dir }}/config-includes
+        key: ${{ steps.prepare.outputs.remote_tasks_cache_key || steps.prepare-win.outputs.remote_tasks_cache_key }}
