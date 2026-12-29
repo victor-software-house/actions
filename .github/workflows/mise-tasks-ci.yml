@@ -53,7 +53,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install locked tools
-        uses: victor-software-house/actions/mise@4a23b783a7cc85a453db458008544b0dee71b754 # main, 2026-12-29
+        uses: victor-software-house/actions/mise@6bf4dcec9eb770948b71ba13c1e53f9cb3b8911a # main, 2026-12-29
         with:
           version: ${{ inputs.mise-version }}
       - name: Verify
@@ -81,7 +81,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install locked tools
-        uses: victor-software-house/actions/mise@4a23b783a7cc85a453db458008544b0dee71b754 # main, 2026-12-29
+        uses: victor-software-house/actions/mise@6bf4dcec9eb770948b71ba13c1e53f9cb3b8911a # main, 2026-12-29
         with:
           version: ${{ inputs.mise-version }}
       - name: Publish the task groups
