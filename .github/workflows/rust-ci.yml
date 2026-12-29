@@ -329,7 +329,7 @@ jobs:
         if: needs.changes.outputs.scope != 'docs' || env.TOOLCHAIN_ALWAYS == 'true'
         continue-on-error: true
         timeout-minutes: 7
-        uses: victor-software-house/actions/mise@4ce9c4376e949b635df42be0a5dde1059ccbf042 # main, 2026-12-29
+        uses: victor-software-house/actions/mise@4a23b783a7cc85a453db458008544b0dee71b754 # main, 2026-12-29
         env:
           RUSTUP_DOWNLOAD_TIMEOUT: "30"
           MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
@@ -375,7 +375,7 @@ jobs:
         id: toolchain-retry
         if: steps.toolchain.outcome == 'failure'
         timeout-minutes: 8
-        uses: victor-software-house/actions/mise@4ce9c4376e949b635df42be0a5dde1059ccbf042 # main, 2026-12-29
+        uses: victor-software-house/actions/mise@4a23b783a7cc85a453db458008544b0dee71b754 # main, 2026-12-29
         env:
           RUSTUP_DOWNLOAD_TIMEOUT: "30"
           MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
@@ -392,7 +392,7 @@ jobs:
       - name: Install the tools without Rust
         if: needs.changes.outputs.scope == 'docs'
         timeout-minutes: 7
-        uses: victor-software-house/actions/mise@4ce9c4376e949b635df42be0a5dde1059ccbf042 # main, 2026-12-29
+        uses: victor-software-house/actions/mise@4a23b783a7cc85a453db458008544b0dee71b754 # main, 2026-12-29
         env:
           MISE_DISABLE_TOOLS: rust
         with:
@@ -438,7 +438,7 @@ jobs:
         if: needs.changes.outputs.scope != 'docs' && (!inputs.cache-volume || matrix.task.runner)
         continue-on-error: true
         timeout-minutes: 6
-        uses: victor-software-house/actions/mbx-cache@1e1400253c45ab4e3505143a7394fdb25e849ce3 # main, 2026-12-29
+        uses: victor-software-house/actions/mbx-cache@778cb8675d3adca92ae6ed336fdbb68870d540b3 # main, 2026-12-29
         with:
           ttl-minutes: 120
           version: 2.6.1-vsh.1
@@ -735,7 +735,7 @@ jobs:
         if: ${{ !inputs.cache-volume }}
         continue-on-error: true
         timeout-minutes: 6
-        uses: victor-software-house/actions/mbx-cache@1e1400253c45ab4e3505143a7394fdb25e849ce3 # main, 2026-12-29
+        uses: victor-software-house/actions/mbx-cache@778cb8675d3adca92ae6ed336fdbb68870d540b3 # main, 2026-12-29
         with:
           ttl-minutes: 120
           version: 2.6.1-vsh.1
