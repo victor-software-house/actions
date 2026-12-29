@@ -205,7 +205,7 @@ jobs:
           repositories: ${{ steps.template.outputs.name }}
           permission-contents: read
       - name: Install mise
-        uses: victor-software-house/actions/mise@2d14b848f80b1a5af24dd2e321b2684a1bb83523 # main, 2026-12-29
+        uses: victor-software-house/actions/mise@f1e34162a0b9de1c4b1b92b0afb43c9bc572bebb # main, 2026-12-29
         with:
           version: ${{ inputs.mise-version }}
           working_directory: ${{ inputs.working-directory }}
