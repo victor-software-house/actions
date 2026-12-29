@@ -402,18 +402,37 @@ function Remove-WarmupEntries {
     return $allRemoved
 }
 
+function Clear-WarmupPendingFile {
+    param([string]$PendingFile)
+    if (-not $PendingFile -or -not (Test-Path -LiteralPath $PendingFile -PathType Leaf)) {
+        return $true
+    }
+    [string[]]$targets = @([IO.File]::ReadAllLines($PendingFile))
+    if (Remove-WarmupEntries -Paths $targets) {
+        Remove-Item -LiteralPath $PendingFile -Force -ErrorAction SilentlyContinue
+        return $true
+    }
+    [string[]]$surviving = @($targets | Where-Object { $_ -and (Test-Path -LiteralPath $_) })
+    $tmpFile = "$PendingFile.tmp.$PID.$([Guid]::NewGuid().ToString('N'))"
+    try {
+        [IO.File]::WriteAllLines($tmpFile, $surviving, [Text.UTF8Encoding]::new($false))
+        [IO.File]::Move($tmpFile, $PendingFile, $true)
+    } catch {
+        Remove-Item -LiteralPath $tmpFile -Force -ErrorAction SilentlyContinue
+    }
+    return $false
+}
+
 function Clear-InterruptedWarmupEntries {
     param([string]$CacheDir)
     $pendingFile = Get-RemoteTasksWarmupPendingFile -CacheDir $CacheDir
     if (-not $pendingFile -or -not (Test-Path -LiteralPath $pendingFile -PathType Leaf)) {
         return $true
     }
-    [string[]]$staleTargets = @([IO.File]::ReadAllLines($pendingFile))
-    if (-not (Remove-WarmupEntries -Paths $staleTargets)) {
+    if (-not (Clear-WarmupPendingFile -PendingFile $pendingFile)) {
         [Console]::Error.WriteLine('Could not discard partial remote task cache entries; keeping cleanup marker')
         return $false
     }
-    Remove-Item -LiteralPath $pendingFile -Force -ErrorAction SilentlyContinue
     [Console]::Error.WriteLine('Discarded partial remote task cache entries from interrupted warm-up')
     return $true
 }

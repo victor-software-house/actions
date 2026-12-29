@@ -555,14 +555,36 @@ discard_warmup_entries() {
   return "$_dwe_failed"
 }
 
-# Scrub partial catalogs left by an interrupted warm-up in this job. Keeps the
-# marker and returns 1 if any listed target cannot be removed.
+# Remove every path listed in a pending warm-up file. Deletes the marker when
+# all entries are removed; otherwise rewrites the marker atomically with only
+# the surviving paths and returns 1 so later steps cannot evict entries
+# recreated in the meantime.
+discard_and_prune_pending_file() {
+  _dapp_pending="${1:-}"
+  [ -n "$_dapp_pending" ] && [ -f "$_dapp_pending" ] || return 0
+  if discard_warmup_entries "$_dapp_pending"; then
+    rm -f "$_dapp_pending"
+    return 0
+  fi
+  if _dapp_tmp=$(mktemp "${_dapp_pending}.tmp.XXXXXX"); then
+    while IFS= read -r _dapp_path; do
+      [ -n "$_dapp_path" ] || continue
+      if [ -e "$_dapp_path" ] || [ -L "$_dapp_path" ]; then
+        printf '%s\n' "$_dapp_path"
+      fi
+    done <"$_dapp_pending" >"$_dapp_tmp"
+    mv -f "$_dapp_tmp" "$_dapp_pending"
+  fi
+  return 1
+}
+
+# Scrub partial catalogs left by an interrupted warm-up in this job. Keeps only
+# surviving targets in the marker and returns 1 if any target cannot be removed.
 scrub_interrupted_warmup_entries() {
   _siwe_dir="${1:-}"
   _siwe_pending=$(remote_tasks_warmup_pending_file "$_siwe_dir")
   [ -n "$_siwe_pending" ] && [ -f "$_siwe_pending" ] || return 0
-  if discard_warmup_entries "$_siwe_pending"; then
-    rm -f "$_siwe_pending"
+  if discard_and_prune_pending_file "$_siwe_pending"; then
     printf 'Discarded partial remote task cache entries from interrupted warm-up\n' >&2
     return 0
   fi

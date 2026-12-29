@@ -214,11 +214,12 @@ try {
 }
 
 if (-not $warmOk) {
-    if (Remove-WarmupEntries -Paths $missingTargets) {
-        if ($pendingFile) {
-            Remove-Item -LiteralPath $pendingFile -Force -ErrorAction SilentlyContinue
-        }
+    $cleaned = if ($pendingFile) {
+        Clear-WarmupPendingFile -PendingFile $pendingFile
     } else {
+        Remove-WarmupEntries -Paths $missingTargets
+    }
+    if (-not $cleaned) {
         [Console]::Error.WriteLine('Could not discard partial remote task cache entries; keeping cleanup marker')
     }
     Write-HasFiles 'false'

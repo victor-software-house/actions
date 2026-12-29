@@ -274,9 +274,7 @@ else
 fi
 
 if [ "$warm_status" -ne 0 ]; then
-  if discard_warmup_entries "$pending_file"; then
-    rm -f "$pending_file"
-  else
+  if ! discard_and_prune_pending_file "$pending_file"; then
     printf 'Could not discard partial remote task cache entries; keeping cleanup marker\n' >&2
   fi
   if [ "$warm_status" -eq 124 ]; then

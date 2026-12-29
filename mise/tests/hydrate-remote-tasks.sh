@@ -523,6 +523,7 @@ sleep 30
     # never deletes the freshly hydrated repo-b.
     key_b = hashlib.sha256(f"https://github.com/vsh/repo-b.git{sha_b}".encode()).hexdigest()
     shutil.rmtree(cache_dir / "remote-git-tasks-cache" / key_b, ignore_errors=True)
+    kill_ready.unlink(missing_ok=True)
     kill_proc2 = subprocess.Popen(
         ["sh", check_script],
         env=kill_env,
@@ -531,7 +532,6 @@ sleep 30
         text=True,
         start_new_session=True,
     )
-    kill_ready.unlink(missing_ok=True)
     try:
         wait_for_file(kill_ready)
         os.killpg(kill_proc2.pid, signal.SIGKILL)
@@ -574,24 +574,33 @@ exit 0
     assert not list(runner_temp.glob("mise-remote-tasks-warmup-*.pending")), "exit-0 incomplete warm-up must clear pending marker"
     shutil.rmtree(cache_dir / "remote-oci-tasks-cache" / oci_key, ignore_errors=True)
 
-    # 3d4. If a stale target cannot be deleted (e.g., locked directory), keep the
-    # marker and fail closed (false) instead of approving an incomplete cache.
-    locked_parent = tmp / "locked-parent"
-    locked_entry = locked_parent / "stuck-entry"
-    locked_entry.mkdir(parents=True, exist_ok=True)
-    (locked_entry / "file").write_text("stuck\n")
-    cache_id_hex = hashlib.sha256(str(cache_dir).rstrip("/").encode()).hexdigest()
-    locked_marker = runner_temp / f"mise-remote-tasks-warmup-{cache_id_hex}.pending"
-    locked_marker.write_text(f"{locked_entry}\n")
-    locked_parent.chmod(0o555)
-    try:
-        chk_locked = subprocess.run(["sh", check_script], env=retry_env, capture_output=True, text=True, check=True)
-        assert chk_locked.stdout.strip() == "false", f"locked stale target must emit false, got {chk_locked.stdout!r}"
-        assert locked_marker.exists(), "marker must remain when stale target cannot be removed"
-    finally:
-        locked_parent.chmod(0o755)
-        locked_marker.unlink(missing_ok=True)
-        shutil.rmtree(locked_parent, ignore_errors=True)
+    # 3d4. If a stale target cannot be deleted (e.g., locked directory), prune
+    # already-deleted entries from the marker, keep surviving ones, and fail
+    # closed (false) instead of approving an incomplete cache.
+    if os.geteuid() != 0:  # root bypasses directory permission bits
+        locked_parent = tmp / "locked-parent"
+        locked_entry = locked_parent / "stuck-entry"
+        removable_entry = tmp / "removable-entry"
+        locked_entry.mkdir(parents=True, exist_ok=True)
+        (locked_entry / "file").write_text("stuck\n")
+        removable_entry.mkdir(parents=True, exist_ok=True)
+        (removable_entry / "file").write_text("gone\n")
+        cache_id_hex = hashlib.sha256(str(cache_dir).rstrip("/").encode()).hexdigest()
+        locked_marker = runner_temp / f"mise-remote-tasks-warmup-{cache_id_hex}.pending"
+        locked_marker.write_text(f"{removable_entry}\n{locked_entry}\n")
+        locked_parent.chmod(0o555)
+        try:
+            chk_locked = subprocess.run(["sh", check_script], env=retry_env, capture_output=True, text=True, check=True)
+            assert chk_locked.stdout.strip() == "false", f"locked stale target must emit false, got {chk_locked.stdout!r}"
+            assert not removable_entry.exists(), "removable sibling entry must be deleted"
+            assert locked_marker.exists(), "marker must remain when stale target cannot be removed"
+            remaining_lines = locked_marker.read_text().splitlines()
+            assert remaining_lines == [str(locked_entry)], f"marker must retain only surviving targets, got {remaining_lines!r}"
+        finally:
+            locked_parent.chmod(0o755)
+            locked_marker.unlink(missing_ok=True)
+            shutil.rmtree(locked_parent, ignore_errors=True)
+            shutil.rmtree(removable_entry, ignore_errors=True)
 
     # 3e. PowerShell parity when a working pwsh binary is available: timeout tree-kill + RUNNER_TEMP retry cleanup.
     pwsh_bin = shutil.which("pwsh")
