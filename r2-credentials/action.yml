@@ -1,22 +1,16 @@
 name: r2-credentials
 description: >-
-  Exchange the job's OIDC token at the release mirror for short-lived R2
-  credentials scoped to this repository's prefix of the organization's build
-  cache bucket, and export them to the later steps of the job
+  Request short-lived R2 credentials from the release mirror over edge-relay
+  mTLS, scoped to this repository's prefix of the organization's build cache
+  bucket, and export them to the later steps of the job
 author: victor-software-house
 
 inputs:
   endpoint:
     description: >-
-      The release mirror's address, from an organization secret; empty exports
-      no credentials
-    default: ""
-  key:
-    description: >-
-      The key in the user name of a CI job's mirror login, from an
-      organization secret; it passes the mirror's edge rule and opens nothing
-      alone
-    default: ""
+      Base URL of the release mirror edge issuer; set to empty to skip remote
+      credentials
+    default: "https://releases.vsh.dev"
   ttl-minutes:
     description: >-
       How long the credentials last, from 10 to 360; make it outlast the steps
@@ -43,12 +37,39 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Check edge-relay for the release mirror
+      id: relay-check
+      if: inputs.drop != 'true'
+      shell: bash
+      env:
+        ENDPOINT: ${{ inputs.endpoint }}
+      run: '"$GITHUB_ACTION_PATH/check-relay.sh"'
+
+    - name: Start edge-relay for the release mirror
+      id: relay
+      if: steps.relay-check.outputs.start == 'true'
+      continue-on-error: true
+      uses: victor-software-house/edge-relay@e64b072e6fce461bc4e4b730afb0b73470a87977 # main, 2026-12-29
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      with:
+        issuer: ${{ steps.relay-check.outputs.issuer }}
+        hosts: ${{ steps.relay-check.outputs.hosts }}
+        version: v0.0.1
+
+    - name: Export edge-relay environment
+      if: steps.relay.outcome == 'success'
+      shell: bash
+      env:
+        RELAY_CA_CERT: ${{ steps.relay.outputs.ca-cert }}
+        RELAY_HOSTS_CSV: ${{ steps.relay-check.outputs.hosts-csv }}
+      run: '"$GITHUB_ACTION_PATH/export-relay.sh"'
+
     - name: Get the build cache credentials
       id: exchange
       shell: bash
       env:
         ENDPOINT: ${{ inputs.endpoint }}
-        KEY: ${{ inputs.key }}
         TTL_MINUTES: ${{ inputs.ttl-minutes }}
         GENERATION: ${{ inputs.generation }}
         DROP: ${{ inputs.drop }}

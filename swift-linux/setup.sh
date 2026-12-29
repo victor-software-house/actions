@@ -12,7 +12,6 @@ arch_input="${SWIFT_ARCH:-auto}"
 use_runner_swift="${USE_RUNNER_SWIFT:-true}"
 toolchain_repo="${TOOLCHAIN_REPO:-victor-software-house/swift-linux-toolchain}"
 mirror_url="${MIRROR_URL:-}"
-mirror_key="${MIRROR_KEY:-}"
 fallback_upstream="${FALLBACK_UPSTREAM:-true}"
 install_dir="${INSTALL_DIR:-}"
 disable_mise_swift="${DISABLE_MISE_SWIFT:-true}"
@@ -347,7 +346,8 @@ sha256_of_file() {
   fi
 }
 
-mint_mirror_session() {
+resolve_mirror_base() {
+  [ "${EDGE_RELAY_ACTIVE:-}" = "1" ] || return 1
   mirror="${mirror_url%/}"
   [ -n "$mirror" ] || return 1
   case "$mirror" in
@@ -356,44 +356,66 @@ mint_mirror_session() {
       return 1
       ;;
   esac
-  case "$mirror" in *://*) ;; *) mirror="https://$mirror" ;; esac
-  echo "::add-mask::$mirror"
-  echo "::add-mask::${mirror#*://}"
-
-  user="ci"
-  if [ -n "$mirror_key" ]; then
-    echo "::add-mask::$mirror_key"
-    case "$mirror_key" in
-      *[!A-Za-z0-9_~-]*)
-        echo "::warning::mirror-key contains unsupported characters; omitting key" >&2
-        ;;
-      *) user="ci.$mirror_key" ;;
-    esac
-  fi
-
-  [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || return 1
-  [ -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ] || return 1
-
-  answer=$(printf 'header = "Authorization: bearer %s"\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
-    curl -fsS --connect-timeout 5 --max-time 10 --retry 2 --retry-max-time 20 --config - "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$mirror" 2>/dev/null) || return 1
-  oidc=$(printf '%s' "$answer" | sed -n 's/.*"value" *: *"\([^"]*\)".*/\1/p')
-  [ -n "$oidc" ] || return 1
-  echo "::add-mask::$oidc"
-
-  if [ "$user" = "ci" ]; then
-    cred=$(printf 'header = "Authorization: Bearer %s"\n' "$oidc")
-  else
-    cred=$(printf 'user = "%s:%s"\n' "$user" "$oidc")
-  fi
-  reply=$(printf '%s\n' "$cred" | curl -fsS --connect-timeout 5 --max-time 10 --retry 2 --retry-max-time 20 --config - -X POST "$mirror/token" 2>/dev/null) || return 1
-  session=$(printf '%s' "$reply" | sed -n 's/.*"token" *: *"\([^"]*\)".*/\1/p')
-  case "$session" in
-    "" | *[!A-Za-z0-9._~-]*) return 1 ;;
+  case "$mirror" in
+    http://127.0.0.1:[0-9]*)
+      host="127.0.0.1"
+      ;;
+    https://*)
+      rest="${mirror#https://}"
+      authority="${rest%%/*}"
+      path=""
+      case "$rest" in
+        */*) path="/${rest#*/}" ;;
+      esac
+      case "$authority" in
+        *:443) host="${authority%:443}" ;;
+        *:*) host="" ;;
+        *) host="$authority" ;;
+      esac
+      host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
+      case "$host" in
+        "" | *[!a-z0-9.-]*)
+          echo "::warning::mirror-url must use a valid https host on port 443; falling back to GitHub" >&2
+          return 1
+          ;;
+      esac
+      mirror="https://${host}${path}"
+      ;;
+    *://*)
+      echo "::warning::mirror-url must use https on port 443; falling back to GitHub" >&2
+      return 1
+      ;;
+    *)
+      rest="$mirror"
+      authority="${rest%%/*}"
+      path=""
+      case "$rest" in
+        */*) path="/${rest#*/}" ;;
+      esac
+      case "$authority" in
+        *:443) host="${authority%:443}" ;;
+        *:*) host="" ;;
+        *) host="$authority" ;;
+      esac
+      host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
+      case "$host" in
+        "" | *[!a-z0-9.-]*)
+          echo "::warning::mirror-url must use a valid https host on port 443; falling back to GitHub" >&2
+          return 1
+          ;;
+      esac
+      mirror="https://${host}${path}"
+      ;;
   esac
-  echo "::add-mask::$session"
+  active_hosts=$(printf '%s' "${EDGE_RELAY_HOSTS:-}" | tr '[:upper:]' '[:lower:]')
+  case ",$active_hosts," in
+    *",${host},"*) ;;
+    *)
+      echo "::warning::edge-relay is active for ${EDGE_RELAY_HOSTS:-unknown hosts}, not $host; falling back to GitHub" >&2
+      return 1
+      ;;
+  esac
   MIRROR_RESOLVED_BASE="$mirror"
-  MIRROR_RESOLVED_USER="$user"
-  MIRROR_RESOLVED_TOKEN="$session"
   return 0
 }
 
@@ -415,10 +437,9 @@ fetch_upstream_file() {
 fetch_file() {
   rel_path="$1"
   dest="$2"
-  if [ -z "$base_url_override" ] && [ -n "${MIRROR_RESOLVED_TOKEN:-}" ]; then
+  if [ -n "${MIRROR_RESOLVED_BASE:-}" ]; then
     url="${MIRROR_RESOLVED_BASE}/${rel_path}"
-    code=$(printf 'user = "%s:%s"\n' "$MIRROR_RESOLVED_USER" "$MIRROR_RESOLVED_TOKEN" |
-      curl -sS -L --connect-timeout 10 --max-time 120 --retry 2 --retry-max-time 30 --config - -w '%{http_code}' -o "$dest" "$url" || printf '000')
+    code=$(curl -sS -L --connect-timeout 10 --max-time 120 --retry 2 --retry-max-time 30 -w '%{http_code}' -o "$dest" "$url" || printf '000')
     if [ "$code" = "200" ]; then
       return 0
     fi
@@ -490,8 +511,8 @@ fi
 tmp_dir=$(mktemp -d "${runner_temp}/swift-linux-dl.XXXXXX")
 trap 'rm -rf "$tmp_dir"' EXIT
 
-if [ -n "$mirror_url" ] && [ -z "$base_url_override" ]; then
-  mint_mirror_session || true
+if [ -n "$mirror_url" ]; then
+  resolve_mirror_base || true
 fi
 
 sha_file="$tmp_dir/${stem}.sha256sums"
@@ -539,7 +560,7 @@ for comp in $components; do
     exit 1
   fi
   actual_sha=$(sha256_of_file "$arc_path")
-  if [ "$actual_sha" != "$expected_sha" ] && [ -z "$base_url_override" ] && [ -n "${MIRROR_RESOLVED_TOKEN:-}" ]; then
+  if [ "$actual_sha" != "$expected_sha" ] && [ -n "${MIRROR_RESOLVED_BASE:-}" ]; then
     echo "::warning::Mirror archive $arc_name failed SHA-256 check; retrying from GitHub" >&2
     rc=0
     fetch_upstream_file "${toolchain_repo}/releases/download/${tag}/${arc_name}" "$arc_path" || rc=$?

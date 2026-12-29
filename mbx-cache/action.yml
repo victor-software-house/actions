@@ -8,15 +8,9 @@ author: victor-software-house
 inputs:
   endpoint:
     description: >-
-      The release mirror's address, from an organization secret; empty builds
+      Base URL of the edge issuer for the release mirror; set to empty to build
       with mbx's local store only
-    required: true
-  key:
-    description: >-
-      The key in the user name of a CI job's mirror login, from an
-      organization secret; it passes the mirror's edge rule and opens nothing
-      alone
-    default: ""
+    default: "https://releases.vsh.dev"
   ttl-minutes:
     description: >-
       How long the credentials last, from 10 to 360; make it outlast the job,
@@ -39,10 +33,9 @@ runs:
   using: composite
   steps:
     - id: credentials
-      uses: victor-software-house/actions/r2-credentials@8457acafdd20e6af6876bb9272ee5247c55a8248 # main, 2026-12-29
+      uses: victor-software-house/actions/r2-credentials@4a23b783a7cc85a453db458008544b0dee71b754 # main, 2026-12-29
       with:
         endpoint: ${{ inputs.endpoint }}
-        key: ${{ inputs.key }}
         ttl-minutes: ${{ inputs.ttl-minutes }}
         generation: ${{ inputs.generation }}
     # Raise mbx's remote prefetch download budget (gc.max_size / 2) above the

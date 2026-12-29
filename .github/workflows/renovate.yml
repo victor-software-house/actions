@@ -24,8 +24,6 @@
 #           dry-run: ${{ inputs.dry-run || false }}
 #         secrets:
 #           RENOVATE_APP_PRIVATE_KEY: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
-#           RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
-#           RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
 #
 # docs/renovate.md describes the scope, the tokens and the caches.
 name: Renovate
@@ -73,12 +71,6 @@ on:
       RENOVATE_APP_PRIVATE_KEY:
         description: The private key of the Renovate App; its client id is the RENOVATE_APP_CLIENT_ID variable
         required: true
-      RELEASE_MIRROR_URL:
-        description: The release mirror's address; without it, tools download from GitHub
-        required: false
-      RELEASE_MIRROR_CI_KEY:
-        description: The key in the user name of a CI job's mirror login; it passes the mirror's edge rule and opens nothing alone
-        required: false
 
 permissions:
   contents: read
@@ -103,7 +95,7 @@ jobs:
     timeout-minutes: 14
     permissions:
       contents: read
-      # The mise action exchanges it for the mirror's session token.
+      # The mise action uses OIDC to mint an edge-relay mTLS certificate.
       id-token: write
     outputs:
       matrix: ${{ steps.scope.outputs.matrix }}
@@ -131,11 +123,9 @@ jobs:
           permission-contents: read
 
       - name: Install tools
-        uses: victor-software-house/actions/mise@d0d8a3db9ca7b84c3df636c28bb5ef438285706f # main, 2026-12-29
+        uses: victor-software-house/actions/mise@4a23b783a7cc85a453db458008544b0dee71b754 # main, 2026-12-29
         with:
           version: ${{ inputs.mise-version }}
-          mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
-          mirror-key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
           working_directory: renovate
 
       - name: Cache bun packages
@@ -242,11 +232,9 @@ jobs:
           permission-packages: ${{ inputs.packages-read && 'read' || '' }}
 
       - name: Install tools
-        uses: victor-software-house/actions/mise@d0d8a3db9ca7b84c3df636c28bb5ef438285706f # main, 2026-12-29
+        uses: victor-software-house/actions/mise@4a23b783a7cc85a453db458008544b0dee71b754 # main, 2026-12-29
         with:
           version: ${{ inputs.mise-version }}
-          mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
-          mirror-key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
           working_directory: renovate
           # The Scope job saves the tools cache.
           cache_save: "false"

@@ -4,7 +4,7 @@
 
 ## Caller
 
-Call the action before `victor-software-house/actions/mise` in Linux jobs that run Swift:
+Call the action before `victor-software-house/actions/mise` in Linux jobs that run Swift (grant `id-token: write` to download archives through the release mirror over `edge-relay` mTLS; no mirror secrets are required):
 
 ```yaml
 - name: Install Swift toolchain
@@ -13,8 +13,6 @@ Call the action before `victor-software-house/actions/mise` in Linux jobs that r
   with:
     version: "6.4.4"
     components: core
-    mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
-    mirror-key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
 ```
 
 ## Components
@@ -36,9 +34,13 @@ Passing `all` expands to all 9 components.
 ## Behavior
 
 - Non-Linux runners exit 0 immediately with `source=skipped`.
+- On Linux, the action starts `victor-software-house/edge-relay` for `mirror-url` (`https://releases.vsh.dev` by default) when `mirror-url` is non-empty, `ACTIONS_ID_TOKEN_REQUEST_URL` is set, and `EDGE_RELAY_ACTIVE` is not `1`.
+  It then exports `EDGE_RELAY_ACTIVE=1`, `EDGE_RELAY_HOSTS`, and a runner-readable `NODE_EXTRA_CA_CERTS` path (merging any existing readable PEM file into a bundle).
+  When `EDGE_RELAY_ACTIVE` is `1` for a different host, it warns and downloads from GitHub.
 - Empty `version` reads the active `mise` configuration (`MISE_ENV`, `mise.linux.toml`, `mise.toml`, `.config/mise/conf.d/*.toml`) using the same precedence and `os = ["linux"]` rules as `actions/mise`.
 - With `use-runner-swift: true`, if `swift` on `PATH` matches `version` and every requested component exists in its toolchain prefix, sets `MISE_DISABLE_TOOLS=swift` and exits 0 with `source=runner`.
-- Otherwise downloads `<stem>.sha256sums` and each missing `<stem>-<component>.tar.zst` (optionally via `mirror-url` using OIDC session auth, falling back cleanly to GitHub), verifies SHA-256 digests, extracts into `install-dir`, prepends `<install-dir>/usr/bin` to `GITHUB_PATH`, verifies `swift --version`, and appends `swift` to `MISE_DISABLE_TOOLS`.
+- Otherwise it downloads `<stem>.sha256sums` from GitHub and each missing `<stem>-<component>.tar.zst` through `mirror-url` over `edge-relay` mTLS when active, falling back to GitHub on error or digest mismatch.
+  It verifies SHA-256 digests, extracts into `install-dir`, prepends `<install-dir>/usr/bin` to `GITHUB_PATH`, verifies `swift --version`, and appends `swift` to `MISE_DISABLE_TOOLS`.
 - If a modular release tag does not exist (`HTTP 404`) and `fallback-upstream: true`, warns and exits 0 with `source=fallback` so `mise` installs the upstream toolchain as usual.
 
 ## Inputs
@@ -51,8 +53,7 @@ Passing `all` expands to all 9 components.
 | `arch` | `auto` | Target arch (`x86_64` or `aarch64`) |
 | `use-runner-swift` | `true` | Reuse runner Swift when version and components match |
 | `toolchain-repo` | `victor-software-house/swift-linux-toolchain` | GitHub owner/repo serving modular releases |
-| `mirror-url` | empty | Organization release mirror URL for OIDC session auth |
-| `mirror-key` | empty | Organization release mirror login key |
+| `mirror-url` | `https://releases.vsh.dev` | Base URL of the edge issuer for the release mirror; empty downloads from GitHub |
 | `fallback-upstream` | `true` | Fall back to `mise` upstream Swift when a modular tag is absent |
 | `install-dir` | empty | Prefix directory (`${RUNNER_TEMP}/swift-<ver>-<distro>-<arch>`) |
 | `disable-mise-swift` | `true` | Append `swift` to `MISE_DISABLE_TOOLS` when provisioned |

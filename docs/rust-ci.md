@@ -16,18 +16,15 @@ jobs:
       id-token: write
       pull-requests: read
     uses: victor-software-house/actions/.github/workflows/rust-ci.yml@<commit> # main, <date>
-    secrets:
-      RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
-      RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
 ```
 
 A reusable workflow gets no permission its caller withholds:
 
 - `Changes` and `Static checks` read the pull request.
 - `Verify` reads the run and its newer runs, with `actions: read`.
-- The jobs that install tools or use the remote build cache need `id-token: write`, which the mise and mbx-cache actions exchange for short-lived credentials.
+- The jobs that install tools or use the remote build cache need `id-token: write`, which the mise and mbx-cache actions use to start `edge-relay` with a short-lived mTLS client certificate.
 
-The caller passes the organization secrets `RELEASE_MIRROR_URL` and `RELEASE_MIRROR_CI_KEY`, so those jobs download tools through the release mirror and reach the remote mbx cache.
+No mirror secrets are required: `mise` and `mbx-cache` default to `https://releases.vsh.dev` over `edge-relay` mTLS.
 
 GitHub refuses to start the workflow when the caller withholds one of them.
 So a caller grants `actions: read` and `id-token: write` in the same change that moves its pin to a commit whose jobs need them.
@@ -143,7 +140,7 @@ So `Semver check` and `Package check` mount the volume read-only.
 The job restores the mise install cache from GitHub Actions and configures mbx with the [mbx-cache action](../mbx-cache/README.md) against the organization's remote R2 cache.
 Default-branch `push` and default-branch `merge_group` runs receive read-write credentials; pull requests and `workflow_dispatch` runs receive read-only credentials.
 `Semver check` and `Package check` set `MBX_REMOTE_MODE=read-only` on their build steps so they never write to the remote cache.
-Without `RELEASE_MIRROR_URL` or an OIDC token, mbx falls back to its local store.
+Without an OIDC token or an active `edge-relay` daemon, mbx falls back to its local store.
 
 ## Test selection
 

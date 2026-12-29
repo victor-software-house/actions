@@ -39,13 +39,13 @@ jobs:
   # open while the newest tag would change this repository.
   #
   # The shared workflow reads the template with the key of the organization's reader App.
-  # It installs its tools through the release mirror with a session token.
+  # It installs its tools through the release mirror over edge-relay mTLS.
   template:
     if: ${{ !github.event.pull_request.draft }}
-    uses: victor-software-house/actions/.github/workflows/template-check.yml@adf3ee72241287993dd1295934e076a0b00a9469 # main, 2026-12-29
+    uses: victor-software-house/actions/.github/workflows/template-check.yml@0d5a94fc7b12cfeefe24fe559478ce9e61f55a11 # main, 2026-12-29
     permissions:
       contents: read
-      # The mise action exchanges it for the mirror's session token.
+      # The mise action uses OIDC to mint an edge-relay mTLS certificate.
       id-token: write
       issues: write
     with:
@@ -88,6 +88,4 @@ jobs:
         tsconfig.json
         tsdown.config.ts
     secrets:
-      RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
-      RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
       TEMPLATES_APP_PRIVATE_KEY: ${{ secrets.TEMPLATES_APP_PRIVATE_KEY }}

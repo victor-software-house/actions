@@ -88,20 +88,13 @@ on:
         description: JSON array of mise task names or {name, task, runner, shard} shard objects to run in parallel
         type: string
         default: '["verify"]'
-    secrets:
-      RELEASE_MIRROR_URL:
-        description: The release mirror's address; without it, tools download from GitHub and mbx builds locally
-        required: false
-      RELEASE_MIRROR_CI_KEY:
-        description: The key in the user name of a CI job's mirror login; it passes the mirror's edge rule and opens nothing alone
-        required: false
 
-# The caller passes the organization secrets RELEASE_MIRROR_URL and
-# RELEASE_MIRROR_CI_KEY, so jobs download tools through the release mirror
-# and exchange their OIDC token for repository-scoped R2 cache credentials.
+# Jobs download tools through the release mirror and request repository-scoped
+# R2 cache credentials over edge-relay mTLS with zero mirror secrets.
 # `id-token: write` is a caller contract: both the mise and mbx-cache actions
-# request an OIDC token, and GitHub refuses to start a called workflow whose
-# job requests a permission its caller withholds.
+# request an OIDC token to mint a short-lived mTLS client certificate, and
+# GitHub refuses to start a called workflow whose job requests a permission
+# its caller withholds.
 permissions:
   contents: read
 
@@ -198,7 +191,7 @@ jobs:
       # A check:versions task reads a pull request that changes a manifest
       # version, to tell the Version PR apart from a hand edit.
       pull-requests: read
-      # The mise action's release mirror session token.
+      # edge-relay mTLS client certificate for the release mirror.
       id-token: write
     # Tools only the tests start, such as the shells a script test runs, live
     # in their own mise profiles, which only this job loads, and not for a
@@ -295,8 +288,9 @@ jobs:
       #
       # rustup's download timeout ends a stalled read after 30 seconds, but
       # not a slow one: a nightly download on 2026-10-26 ran a single
-      # five-minute attempt to its limit and failed a merge group. So the
-      # first attempt stops at 3 minutes, and a second one installs again.
+      # five-minute attempt to its limit and failed a merge group. The first
+      # attempt stops at 7 minutes (5 minutes worst-case edge-relay budget
+      # plus install time), and a second one installs again.
       # GitHub's step timeout stops the action but not the `mise install` it
       # started. That install keeps its install lock and keeps writing the
       # toolchain: on 2026-10-27 a retry waited its whole 5 minutes on the
@@ -334,14 +328,12 @@ jobs:
         id: toolchain
         if: needs.changes.outputs.scope != 'docs' || env.TOOLCHAIN_ALWAYS == 'true'
         continue-on-error: true
-        timeout-minutes: 3
-        uses: victor-software-house/actions/mise@d0d8a3db9ca7b84c3df636c28bb5ef438285706f # main, 2026-12-29
+        timeout-minutes: 7
+        uses: victor-software-house/actions/mise@4a23b783a7cc85a453db458008544b0dee71b754 # main, 2026-12-29
         env:
           RUSTUP_DOWNLOAD_TIMEOUT: "30"
           MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
         with:
-          mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
-          mirror-key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
           version: ${{ inputs.mise-version }}
           working_directory: ${{ inputs.working-directory }}
           cache: ${{ env.TOOLCHAIN_CACHE == 'true' || !inputs.cache-volume }}
@@ -382,14 +374,12 @@ jobs:
         name: Install locked toolchain (retry)
         id: toolchain-retry
         if: steps.toolchain.outcome == 'failure'
-        timeout-minutes: 5
-        uses: victor-software-house/actions/mise@d0d8a3db9ca7b84c3df636c28bb5ef438285706f # main, 2026-12-29
+        timeout-minutes: 8
+        uses: victor-software-house/actions/mise@4a23b783a7cc85a453db458008544b0dee71b754 # main, 2026-12-29
         env:
           RUSTUP_DOWNLOAD_TIMEOUT: "30"
           MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
         with:
-          mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
-          mirror-key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
           version: ${{ inputs.mise-version }}
           working_directory: ${{ inputs.working-directory }}
           cache: ${{ env.TOOLCHAIN_CACHE == 'true' || !inputs.cache-volume }}
@@ -401,13 +391,11 @@ jobs:
       # later build would restore.
       - name: Install the tools without Rust
         if: needs.changes.outputs.scope == 'docs'
-        timeout-minutes: 3
-        uses: victor-software-house/actions/mise@d0d8a3db9ca7b84c3df636c28bb5ef438285706f # main, 2026-12-29
+        timeout-minutes: 7
+        uses: victor-software-house/actions/mise@4a23b783a7cc85a453db458008544b0dee71b754 # main, 2026-12-29
         env:
           MISE_DISABLE_TOOLS: rust
         with:
-          mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
-          mirror-key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
           version: ${{ inputs.mise-version }}
           working_directory: ${{ inputs.working-directory }}
           cache: false
@@ -440,20 +428,18 @@ jobs:
           done
       # The remote cache stores mbx's compiled objects in R2 under this
       # repository's prefix, with short-lived credentials the release mirror
-      # signs for the job's OIDC token. Pushes and merge queue runs for the
-      # default branch write; every other event reads. Without an endpoint or
-      # an OIDC token, mbx builds with its local store only.
+      # signs over edge-relay mTLS. Pushes and merge queue runs for the
+      # default branch write; every other event reads. Without an OIDC token
+      # or an active relay, mbx builds with its local store only.
       #
       # The cache only speeds the job up, so its result never decides the
       # job's.
       - name: Cache builds with mbx
         if: needs.changes.outputs.scope != 'docs' && (!inputs.cache-volume || matrix.task.runner)
         continue-on-error: true
-        timeout-minutes: 3
-        uses: victor-software-house/actions/mbx-cache@7c6423ab45defc92f3201d2f8c55382791aed91f # main, 2026-12-29
+        timeout-minutes: 6
+        uses: victor-software-house/actions/mbx-cache@778cb8675d3adca92ae6ed336fdbb68870d540b3 # main, 2026-12-29
         with:
-          endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
-          key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
           ttl-minutes: 120
           version: 2.6.1-vsh.1
       # On a cache volume mbx's store is already in place: the local backend
@@ -617,7 +603,7 @@ jobs:
       contents: read
       # check:versions reads the pull request when verifying version changes.
       pull-requests: read
-      # The mise action's release mirror session token.
+      # edge-relay mTLS client certificate for the release mirror.
       id-token: write
     defaults:
       run:
@@ -711,7 +697,7 @@ jobs:
       MISE_CACHE_PROFILES: ci
     permissions:
       contents: read
-      # The mise action's release mirror session token.
+      # edge-relay mTLS client certificate for the release mirror.
       id-token: write
     defaults:
       run:
@@ -748,11 +734,9 @@ jobs:
         name: Cache builds with mbx
         if: ${{ !inputs.cache-volume }}
         continue-on-error: true
-        timeout-minutes: 3
-        uses: victor-software-house/actions/mbx-cache@7c6423ab45defc92f3201d2f8c55382791aed91f # main, 2026-12-29
+        timeout-minutes: 6
+        uses: victor-software-house/actions/mbx-cache@778cb8675d3adca92ae6ed336fdbb68870d540b3 # main, 2026-12-29
         with:
-          endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
-          key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
           ttl-minutes: 120
           version: 2.6.1-vsh.1
       - &publish-mbx-volume
@@ -783,7 +767,7 @@ jobs:
     runs-on: ${{ fromJSON(inputs.read-only-runner) }}
     permissions:
       contents: read
-      # The mise action's release mirror session token.
+      # edge-relay mTLS client certificate for the release mirror.
       id-token: write
     defaults:
       run:
@@ -835,7 +819,7 @@ jobs:
     runs-on: ${{ fromJSON(inputs.read-only-runner) }}
     permissions:
       contents: read
-      # The mise action's release mirror session token.
+      # edge-relay mTLS client certificate for the release mirror.
       id-token: write
     env:
       MISE_ENV: >-
@@ -903,7 +887,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && !github.event.pull_request.draft && github.event_name != 'schedule' }}
     runs-on: ${{ inputs.light-runner }}
-    timeout-minutes: 45
+    timeout-minutes: 55
     env:
       TOOLCHAIN_CACHE: "true"
       TOOLCHAIN_ALWAYS: "true"
@@ -911,7 +895,7 @@ jobs:
       contents: read
       actions: read
       pull-requests: read
-      # The mise action's release mirror session token.
+      # edge-relay mTLS client certificate for the release mirror.
       id-token: write
     defaults:
       run:

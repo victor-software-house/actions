@@ -31,9 +31,6 @@ jobs:
     uses: victor-software-house/actions/.github/workflows/mise-tasks-ci.yml@<commit> # main, <date>
     with:
       publish: ${{ github.event_name == 'push' }}
-    secrets:
-      RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
-      RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
 ```
 
 Both jobs run the mise action, which needs `id-token: write` for the release mirror.

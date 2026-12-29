@@ -17,9 +17,6 @@ jobs:
       packages: read
       pull-requests: read
     uses: victor-software-house/actions/.github/workflows/bun-ci.yml@<commit> # main, <date>
-    secrets:
-      RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
-      RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
 ```
 
 The permissions follow [Rust CI](rust-ci.md#caller): `Changes` and `Build and test` read the pull request, `Verify` reads the run with `actions: read`, and the build job's mise action needs `id-token: write`.

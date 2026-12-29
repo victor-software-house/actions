@@ -1,21 +1,20 @@
 #!/usr/bin/env bash
-# Exchanges the job's OIDC token at the release mirror's POST /mbx/credentials
-# for R2 credentials scoped to this repository's prefix. It masks the
-# credentials and bucket endpoints, then exports the answer for the later steps
-# of the job.
+# Requests R2 credentials scoped to this repository's prefix from the release
+# mirror's POST /mbx/credentials over edge-relay mTLS. It masks the credentials
+# and bucket endpoints, then exports the answer for the later steps of the job.
 #
 # The mirror grants read-write only to a push to the default branch and to a
 # merge group of its queue. Every other event reads.
 #
-# A job without an endpoint, an OIDC token or an answer gets a warning and no
-# credentials, and the step still passes: a cache only speeds a job up.
+# A job without an endpoint, an active edge-relay daemon or a complete answer
+# gets a warning and no credentials, and the step still passes: a cache only
+# speeds a job up.
 #
 # With DROP=true it clears every variable it exports instead, so the steps
-# after it do not find the credentials in their environment. The job's OIDC
-# request variables stay.
+# after it do not find the credentials in their environment. edge-relay and the
+# job's OIDC request variables stay until the job ends.
 #
-# curl reads each credential from a config on stdin, so none appears in a
-# process's arguments. Each request ends within 30 seconds.
+# Each curl request ends within 30 seconds.
 set -euo pipefail
 
 # Every variable the exchange exports, which a drop clears.
@@ -33,19 +32,54 @@ drop() {
   echo "The later steps of the job have no build cache credentials in their environment"
 }
 
-# The address with a scheme and no trailing slash, or nothing.
+# The address with a scheme, normalized host on port 443 (or local HTTP
+# loopback for tests), and no trailing slash, or nothing.
 endpoint_url() {
+  # shellcheck disable=SC2153 # ENDPOINT is passed in the environment by action.yml
   local url="${ENDPOINT%/}"
+  local rest authority path host
   case "$url" in
     "") return 0 ;;
     *[!A-Za-z0-9._~:/-]*)
       echo "::warning::The endpoint input holds characters an address cannot carry; the job gets no build cache credentials" >&2
       return 0
       ;;
-    *://*) ;;
+    http://127.0.0.1:[0-9]*)
+      printf '%s' "$url"
+      return 0
+      ;;
+    https://*) ;;
+    *://*)
+      echo "::warning::The endpoint input must use https on port 443; the job gets no build cache credentials" >&2
+      return 0
+      ;;
     *) url="https://$url" ;;
   esac
-  printf '%s' "$url"
+  rest="${url#https://}"
+  authority="${rest%%/*}"
+  path=""
+  case "$rest" in
+    */*) path="/${rest#*/}" ;;
+  esac
+  case "$authority" in
+    *:443) host="${authority%:443}" ;;
+    *:*) host="" ;;
+    *) host="$authority" ;;
+  esac
+  host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
+  case "$host" in
+    "" | *[!a-z0-9.-]*)
+      echo "::warning::The endpoint input must use a valid https host on port 443; the job gets no build cache credentials" >&2
+      return 0
+      ;;
+  esac
+  printf 'https://%s%s' "$host" "$path"
+}
+
+endpoint_host() {
+  local rest="${1#*://}"
+  local authority="${rest%%/*}"
+  printf '%s' "${authority%%:*}" | tr '[:upper:]' '[:lower:]'
 }
 
 check_inputs() {
@@ -63,9 +97,6 @@ check_inputs() {
       v1 | build-cache) fail "generation '$GENERATION' is a reserved layout segment" ;;
     esac
   fi
-  case "$KEY" in
-    *[!A-Za-z0-9_~-]*) fail "the key holds characters a user name cannot carry" ;;
-  esac
 }
 
 fail() {
@@ -73,30 +104,16 @@ fail() {
   exit 1
 }
 
-# The OIDC token for audience $1, or nothing.
-oidc_token() {
-  printf 'header = "Authorization: bearer %s"\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
-    curl -fsS --connect-timeout 5 --max-time 10 --retry 2 --retry-max-time 20 \
-      --config - "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$1" |
-    jq -r '.value // empty' || true
-}
-
-# The mirror's answer to OIDC token $2 at route $1, or nothing.
+# The mirror's answer at route $1 over edge-relay mTLS, or nothing.
 exchange() {
-  local credential payload
-  if [ -n "$KEY" ]; then
-    credential=$(printf 'user = "ci.%s:%s"' "$KEY" "$2")
-  else
-    credential=$(printf 'header = "Authorization: Bearer %s"' "$2")
-  fi
+  local payload
   if [ -n "$GENERATION" ]; then
     payload="{\"ttl_minutes\": $TTL_MINUTES, \"generation\": \"$GENERATION\"}"
   else
     payload="{\"ttl_minutes\": $TTL_MINUTES}"
   fi
-  printf '%s\nheader = "Content-Type: application/json"\n' "$credential" |
-    curl -fsS --connect-timeout 5 --max-time 10 --retry 2 --retry-max-time 20 \
-      --config - -X POST --data "$payload" "$1" ||
+  curl -fsS --connect-timeout 5 --max-time 10 --retry 2 --retry-max-time 20 \
+    -X POST -H "Content-Type: application/json" --data "$payload" "$1" ||
     true
 }
 
@@ -112,7 +129,7 @@ field() {
 }
 
 main() {
-  local endpoint route oidc reply name value mode
+  local endpoint host active_hosts route reply name value mode
   case "${DROP:-false}" in
     true)
       drop
@@ -123,29 +140,34 @@ main() {
   esac
   check_inputs
   endpoint=$(endpoint_url)
-  if [ -n "$endpoint" ]; then
-    echo "::add-mask::$endpoint"
-    echo "::add-mask::${endpoint#*://}"
-  fi
-  if [ -n "$KEY" ]; then
-    echo "::add-mask::$KEY"
-  fi
   if [ -z "$endpoint" ]; then
     echo "::warning::No endpoint, so the job gets no build cache credentials"
     return 0
   fi
-  if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
-    echo "::warning::This job has no OIDC token, so it gets no build cache credentials; grant id-token: write to use the remote cache"
+  if [ "${EDGE_RELAY_ACTIVE:-}" != "1" ]; then
+    if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+      echo "::warning::This job has no OIDC token, so it gets no build cache credentials; grant id-token: write to use the remote cache"
+    else
+      echo "::warning::edge-relay is not active, so the job gets no build cache credentials"
+    fi
     return 0
   fi
+  host=$(endpoint_host "$endpoint")
+  active_hosts=$(printf '%s' "${EDGE_RELAY_HOSTS:-}" | tr '[:upper:]' '[:lower:]')
+  case ",$active_hosts," in
+    *",${host},"*)
+      if [ -z "$host" ]; then
+        echo "::warning::edge-relay is active for ${EDGE_RELAY_HOSTS:-unknown hosts}, not $endpoint, so the job gets no build cache credentials"
+        return 0
+      fi
+      ;;
+    *)
+      echo "::warning::edge-relay is active for ${EDGE_RELAY_HOSTS:-unknown hosts}, not $host, so the job gets no build cache credentials"
+      return 0
+      ;;
+  esac
   route="$endpoint/mbx/credentials"
-  oidc=$(oidc_token "$route")
-  if [ -z "$oidc" ]; then
-    echo "::warning::Could not get an OIDC token, so the job gets no build cache credentials"
-    return 0
-  fi
-  echo "::add-mask::$oidc"
-  reply=$(exchange "$route" "$oidc")
+  reply=$(exchange "$route")
   # A partial answer would leave a broken remote configuration.
   for name in remote_url namespace access_key_id secret_access_key session_token s3_endpoint; do
     if [ -z "$(field "$reply" "$name")" ]; then
@@ -179,8 +201,9 @@ main() {
     echo "MBX_REMOTE_S3_ENDPOINT=$(field "$reply" s3_endpoint)"
     echo "MBX_REMOTE_S3_REGION=$(field "$reply" s3_region)"
     echo "MBX_REMOTE_MODE=$mode"
-    # The mirror checked the OIDC token and grants read-write only to trusted
-    # refs, so mbx need not narrow a merge group to read-only.
+    # The mirror verified the job's mTLS client certificate and grants
+    # read-write only to trusted refs, so mbx need not narrow a merge group to
+    # read-only.
     if [ "$mode" = read-write ]; then
       echo "MBX_REMOTE_TRUST_WRITES=true"
     fi

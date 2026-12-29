@@ -21,9 +21,6 @@ jobs:
     uses: victor-software-house/actions/.github/workflows/rust-perf.yml@<commit> # main, <date>
     with:
       shards: 1
-    secrets:
-      RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
-      RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
 ```
 
 ## Jobs

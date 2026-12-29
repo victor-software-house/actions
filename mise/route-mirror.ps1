@@ -1,111 +1,115 @@
-# Routes mise downloads through the release mirror on Windows runners.
-# Exchanges the job OIDC token for a mirror session token and writes
-# MISE_URL_REPLACEMENTS to GITHUB_ENV.
+# Exports edge-relay environment variables when the relay started in this step,
+# then writes MISE_URL_REPLACEMENTS to GITHUB_ENV on Windows runners.
 $ErrorActionPreference = 'Stop'
 
-$mirror = if ($env:MIRROR_URL) { $env:MIRROR_URL.TrimEnd('/') } else { '' }
-$mirrorKey = if ($env:MIRROR_KEY) { $env:MIRROR_KEY } else { '' }
-$session = ''
-$expires = ''
-$user = 'ci'
+function Append-EnvLine {
+    param([string]$Line)
+    if (-not $env:GITHUB_ENV) { return }
+    [IO.File]::AppendAllText($env:GITHUB_ENV, "$Line`n", [Text.UTF8Encoding]::new($false))
+}
 
-if ($mirror -and $mirror -match '[^A-Za-z0-9._~:/-]') {
-    Write-Output '::warning::The mirror-url input holds characters an address cannot carry; mise downloads from GitHub'
+function Resolve-NodeExtraCaCerts {
+    param([string]$CaCert)
+    if (-not $CaCert) { return '' }
+    $existing = $env:NODE_EXTRA_CA_CERTS
+    if ($existing -and $existing -ne $CaCert -and (Test-Path -LiteralPath $existing -PathType Leaf)) {
+        try {
+            $tempDir = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
+            $bundle = Join-Path $tempDir 'edge-relay-ca-bundle.crt'
+            $tmpBundle = "$bundle.tmp.$PID"
+            $utf8 = [Text.UTF8Encoding]::new($false)
+            $existingPem = [IO.File]::ReadAllText($existing, $utf8)
+            $relayPem = [IO.File]::ReadAllText($CaCert, $utf8)
+            [IO.File]::WriteAllText($tmpBundle, "$existingPem`n$relayPem", $utf8)
+            Move-Item -LiteralPath $tmpBundle -Destination $bundle -Force
+            return $bundle
+        } catch {
+            Write-Host "::warning::Could not merge existing NODE_EXTRA_CA_CERTS ($existing); exporting edge-relay CA alone"
+        }
+    }
+    return $CaCert
+}
+
+$mirror = if ($env:MIRROR_ISSUER) { $env:MIRROR_ISSUER.TrimEnd('/') } else { '' }
+$hostName = ''
+if ($mirror -and ($mirror -match '[^A-Za-z0-9._~:/-]' -or $mirror -notmatch '^https://')) {
     $mirror = ''
 }
 
 if ($mirror) {
-    if ($mirror -notmatch '://') {
-        $mirror = "https://$mirror"
+    $rest = $mirror.Substring('https://'.Length)
+    $slashIdx = $rest.IndexOf('/')
+    if ($slashIdx -ge 0) {
+        $authority = $rest.Substring(0, $slashIdx)
+        $path = $rest.Substring($slashIdx)
+    } else {
+        $authority = $rest
+        $path = ''
     }
-    Write-Output "::add-mask::$mirror"
-    $mirrorHost = ($mirror -split '://', 2)[1]
-    if ($mirrorHost) {
-        Write-Output "::add-mask::$mirrorHost"
+    if ($authority -match '^([^:]+):443$') {
+        $hostName = $Matches[1].ToLowerInvariant()
+    } elseif ($authority -match ':') {
+        $hostName = ''
+    } else {
+        $hostName = $authority.ToLowerInvariant()
+    }
+    if (-not $hostName -or $hostName -match '[^a-z0-9.-]') {
+        $mirror = ''
+        $hostName = ''
+    } else {
+        $mirror = "https://${hostName}${path}"
     }
 }
 
-if ($mirrorKey) {
-    Write-Output "::add-mask::$mirrorKey"
-    if ($mirrorKey -match '[^A-Za-z0-9_~-]') {
-        Write-Output '::warning::The mirror key holds characters a user name cannot carry; the job sends no key'
+$relayHosts = if ($env:RELAY_HOSTS_CSV) { $env:RELAY_HOSTS_CSV.ToLowerInvariant() } else { $hostName }
+$relayServesHost = $false
+$hostMismatch = $false
+
+if ($env:RELAY_OUTCOME -eq 'success') {
+    Append-EnvLine 'EDGE_RELAY_ACTIVE=1'
+    if ($relayHosts) {
+        Append-EnvLine "EDGE_RELAY_HOSTS=$relayHosts"
+    }
+    $relayCa = if ($env:RELAY_CA_CERT) { $env:RELAY_CA_CERT } else { '' }
+    $nodeCa = Resolve-NodeExtraCaCerts -CaCert $relayCa
+    if ($nodeCa) {
+        Append-EnvLine "NODE_EXTRA_CA_CERTS=$nodeCa"
+    }
+    if ($hostName) {
+        if ((",$relayHosts,").Contains(",$hostName,")) {
+            $relayServesHost = $true
+        } else {
+            $hostMismatch = $true
+        }
+    }
+} elseif ($env:EDGE_RELAY_ACTIVE -eq '1' -and $hostName) {
+    $activeHosts = if ($env:EDGE_RELAY_HOSTS) { $env:EDGE_RELAY_HOSTS.ToLowerInvariant() } else { '' }
+    if ((",$activeHosts,").Contains(",$hostName,")) {
+        $relayServesHost = $true
     } else {
-        $user = "ci.$mirrorKey"
+        $hostMismatch = $true
     }
 }
 
 if (-not $mirror) {
-    Write-Output '::notice::No mirror-url, so mise downloads from GitHub'
-} elseif (-not $env:ACTIONS_ID_TOKEN_REQUEST_URL) {
-    Write-Output '::notice::This job has no OIDC token, so mise downloads from GitHub; grant id-token: write to download through the release mirror'
-} else {
-    $oidc = ''
-    for ($attempt = 1; $attempt -le 3; $attempt++) {
-        try {
-            $oidcResp = Invoke-RestMethod `
-                -Uri "$($env:ACTIONS_ID_TOKEN_REQUEST_URL)&audience=$mirror" `
-                -Headers @{ Authorization = "bearer $($env:ACTIONS_ID_TOKEN_REQUEST_TOKEN)" } `
-                -TimeoutSec 10
-            if ($oidcResp.value) {
-                $oidc = [string]$oidcResp.value
-                break
-            }
-        } catch {
-            if ($attempt -lt 3) { Start-Sleep -Seconds 2 }
-        }
+    if (-not $env:MIRROR_URL) {
+        Write-Output '::notice::No mirror-url, so mise downloads from GitHub'
     }
-
-    if ($oidc) {
-        Write-Output "::add-mask::$oidc"
-        $headers = if ($user -eq 'ci') {
-            @{ Authorization = "Bearer $oidc" }
-        } else {
-            $basic = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${user}:${oidc}"))
-            @{ Authorization = "Basic $basic" }
-        }
-
-        for ($attempt = 1; $attempt -le 3; $attempt++) {
-            try {
-                $reply = Invoke-RestMethod `
-                    -Method Post `
-                    -Uri "$mirror/token" `
-                    -Headers $headers `
-                    -TimeoutSec 10
-                if ($reply.token) {
-                    $session = [string]$reply.token
-                    $expires = if ($reply.expires_at -is [datetime]) {
-                        $reply.expires_at.ToUniversalTime().ToString('o')
-                    } else {
-                        [string]$reply.expires_at
-                    }
-                    break
-                }
-            } catch {
-                if ($attempt -lt 3) { Start-Sleep -Seconds 2 }
-            }
-        }
-    }
-
-    if ($session -and $session -match '[^A-Za-z0-9._~-]') {
-        $session = ''
-    }
-
-    if ($session) {
-        Write-Output "::add-mask::$session"
-        Write-Output "Downloads go through $mirror with a session token valid until $expires"
-    } else {
-        Write-Output "::warning::Could not get a session token from $mirror; mise downloads from GitHub"
-    }
-}
-
-if ($session) {
-    $parts = $mirror -split '://', 2
-    $target = "$($parts[0])://${user}:${session}@$($parts[1])/"
+    $line = 'MISE_URL_REPLACEMENTS={"https://github.com/astral-sh/": "https://releases.astral.sh/github/"}'
+} elseif ($relayServesHost) {
+    $target = "$mirror/"
+    Write-Output "Downloads go through $mirror via edge-relay mTLS"
     $line = 'MISE_URL_REPLACEMENTS={"https://github.com/": "' + $target + '", "regex:^https://ghcr\\.io/(token\\?.*scope=repository%3Avictor-software-house%2F.*|v2/victor-software-house/.*)$": "' + $target + '$1"}'
 } else {
+    if ($hostMismatch) {
+        $shownHosts = if ($env:EDGE_RELAY_HOSTS) { $env:EDGE_RELAY_HOSTS } else { 'unknown hosts' }
+        Write-Output "::warning::edge-relay is active for $shownHosts, not $hostName; mise downloads from GitHub"
+    } elseif (-not $env:ACTIONS_ID_TOKEN_REQUEST_URL) {
+        Write-Output '::notice::This job has no OIDC token, so mise downloads from GitHub; grant id-token: write to download through the release mirror'
+    } else {
+        Write-Output "::warning::Could not start edge-relay for $mirror; mise downloads from GitHub"
+    }
     $line = 'MISE_URL_REPLACEMENTS={"https://github.com/astral-sh/": "https://releases.astral.sh/github/"}'
 }
 
-if ($env:GITHUB_ENV) {
-    [IO.File]::AppendAllText($env:GITHUB_ENV, "$line`n", [Text.UTF8Encoding]::new($false))
-}
+Append-EnvLine $line

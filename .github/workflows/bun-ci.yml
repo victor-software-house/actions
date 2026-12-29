@@ -32,20 +32,12 @@ on:
         description: Final runner label for lightweight jobs
         type: string
         default: ubuntu-26.04
-    secrets:
-      RELEASE_MIRROR_URL:
-        description: The release mirror's address; without it, tools download from GitHub
-        required: false
-      RELEASE_MIRROR_CI_KEY:
-        description: The key in the user name of a CI job's mirror login; it passes the mirror's edge rule and opens nothing alone
-        required: false
 
-# The caller passes the organization secrets RELEASE_MIRROR_URL and
-# RELEASE_MIRROR_CI_KEY, and the build job downloads its tools through the
-# release mirror. `id-token: write` and `packages: read` are caller
-# contracts: the mise action exchanges the job's OIDC token for a session
-# token, bun install reads GitHub Packages, and GitHub refuses to start a
-# called workflow whose job requests a permission its caller withholds.
+# The build job downloads its tools through the release mirror over edge-relay
+# mTLS with zero mirror secrets. `id-token: write` and `packages: read` are
+# caller contracts: the mise action requests an OIDC token for edge-relay, bun
+# install reads GitHub Packages, and GitHub refuses to start a called workflow
+# whose job requests a permission its caller withholds.
 permissions:
   contents: read
 
@@ -114,7 +106,7 @@ jobs:
       # A check:versions task reads a pull request that changes a manifest
       # version, to tell a version pull request apart from a hand edit.
       pull-requests: read
-      # The mise action's release mirror session token.
+      # edge-relay mTLS client certificate for the release mirror.
       id-token: write
       # bun install reads the organization's packages from GitHub Packages.
       packages: read
@@ -134,13 +126,11 @@ jobs:
       # drop the cache for every pull request until the next default-branch
       # run saved one. A caller with no lock file keeps the default key.
       - name: Install locked tools
-        timeout-minutes: 5
-        uses: victor-software-house/actions/mise@d0d8a3db9ca7b84c3df636c28bb5ef438285706f # main, 2026-12-29
+        timeout-minutes: 8
+        uses: victor-software-house/actions/mise@4a23b783a7cc85a453db458008544b0dee71b754 # main, 2026-12-29
         env:
           MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
         with:
-          mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
-          mirror-key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
           version: ${{ inputs.mise-version }}
           working_directory: ${{ inputs.working-directory }}
           cache_save_post: "false"

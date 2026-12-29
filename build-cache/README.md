@@ -19,8 +19,6 @@ steps:
   - id: credentials
     uses: victor-software-house/actions/r2-credentials@<commit> # main, <date>
     with:
-      endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
-      key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
       ttl-minutes: 10
   - if: steps.credentials.outputs.mode != ''
     continue-on-error: true
@@ -36,8 +34,6 @@ steps:
     if: steps.credentials.outputs.mode == 'read-write'
     uses: victor-software-house/actions/r2-credentials@<commit> # main, <date>
     with:
-      endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
-      key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
       ttl-minutes: 15
   - if: steps.write_credentials.outputs.mode == 'read-write'
     continue-on-error: true

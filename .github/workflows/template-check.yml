@@ -24,8 +24,6 @@
 #             .copier-answers.yml
 #             <each file the template renders>
 #         secrets:
-#           RELEASE_MIRROR_URL: ${{ secrets.RELEASE_MIRROR_URL }}
-#           RELEASE_MIRROR_CI_KEY: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
 #           TEMPLATES_APP_PRIVATE_KEY: ${{ secrets.TEMPLATES_APP_PRIVATE_KEY }}
 #
 # The caller includes tasks/template-catalog, whose template:check does the work,
@@ -63,20 +61,13 @@ on:
         type: string
         default: ""
     secrets:
-      RELEASE_MIRROR_URL:
-        description: The release mirror's address; without it, tools download from GitHub
-        required: false
-      RELEASE_MIRROR_CI_KEY:
-        description: The key in the user name of a CI job's mirror login; it passes the mirror's edge rule and opens nothing alone
-        required: false
       TEMPLATES_APP_PRIVATE_KEY:
         description: The private key of the App that reads the template; its client id is the TEMPLATES_APP_CLIENT_ID variable
         required: true
 
-# The caller passes the organization secrets RELEASE_MIRROR_URL and
-# RELEASE_MIRROR_CI_KEY, and the jobs that install tools download through
-# the release mirror. `id-token: write` is a caller contract: the mise action
-# exchanges the job's OIDC token for a session token, and GitHub refuses to
+# Jobs that install tools download through the release mirror over edge-relay
+# mTLS with zero mirror secrets. `id-token: write` is a caller contract: the
+# mise action requests an OIDC token for edge-relay, and GitHub refuses to
 # start a called workflow whose job requests a permission its caller withholds.
 permissions:
   contents: read
@@ -155,7 +146,7 @@ jobs:
       contents: read
       # The drift issue, written only on the default branch.
       issues: write
-      # The mise action's release mirror session token.
+      # edge-relay mTLS client certificate for the release mirror.
       id-token: write
     # Runs outside pull requests take turns, so two of them never open two
     # issues. Each pull request run has a group of its own.
@@ -214,10 +205,8 @@ jobs:
           repositories: ${{ steps.template.outputs.name }}
           permission-contents: read
       - name: Install mise
-        uses: victor-software-house/actions/mise@d0d8a3db9ca7b84c3df636c28bb5ef438285706f # main, 2026-12-29
+        uses: victor-software-house/actions/mise@4a23b783a7cc85a453db458008544b0dee71b754 # main, 2026-12-29
         with:
-          mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
-          mirror-key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
           version: ${{ inputs.mise-version }}
           working_directory: ${{ inputs.working-directory }}
           # The check needs only its own tools. The repository's toolchain stays out.
