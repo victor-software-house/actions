@@ -328,9 +328,13 @@ sleep 5
     slow_env = {**env, "PATH": f"{slow_bin}:/usr/bin:/bin", "MISE_REMOTE_TASKS_WARMUP_TIMEOUT": "1"}
     chk_timeout = subprocess.run(["sh", check_script], env=slow_env, capture_output=True, text=True, check=True)
     assert chk_timeout.stdout.strip() == "false", f"expected false on timed-out warm-up, got {chk_timeout.stdout!r}"
-    # Clean partial artifacts written by the timed-out stub before testing clean warm-up.
-    shutil.rmtree(cache_dir / "remote-oci-tasks-cache" / oci_key, ignore_errors=True)
-    (cache_dir / "config-includes" / f"{cfg_key}.toml").unlink(missing_ok=True)
+    # Timed-out warm-up MUST discard partial catalogs while preserving hydrated repo-a.
+    key_a = hashlib.sha256(f"https://github.com/vsh/repo-a.git{sha_a}".encode()).hexdigest()
+    assert not (cache_dir / "remote-oci-tasks-cache" / oci_key).exists(), "partial oci dir should be removed on warm-up timeout"
+    assert not (cache_dir / "config-includes" / f"{cfg_key}.toml").exists(), "partial config-include should be removed on warm-up timeout"
+    assert (cache_dir / "remote-git-tasks-cache" / key_a / "tasks" / "hello.toml").exists(), "pre-hydrated repo-a must be preserved"
+    chk_after_timeout = subprocess.run(["sh", check_script], env=no_mise_env, capture_output=True, text=True, check=True)
+    assert chk_after_timeout.stdout.strip() == "false", f"repeat check after timed-out warm-up must stay false, got {chk_after_timeout.stdout!r}"
 
     # Also prove perl timeout fallback works when neither timeout nor gtimeout is on PATH.
     perl_only_bin = tmp / "perl-only-bin"
@@ -344,8 +348,8 @@ sleep 5
     perl_slow_env = {**env, "PATH": f"{slow_bin}:{perl_only_bin}", "MISE_REMOTE_TASKS_WARMUP_TIMEOUT": "1"}
     chk_perl_timeout = subprocess.run(["sh", check_script], env=perl_slow_env, capture_output=True, text=True, check=True)
     assert chk_perl_timeout.stdout.strip() == "false", f"expected false on perl timed-out warm-up, got {chk_perl_timeout.stdout!r}"
-    shutil.rmtree(cache_dir / "remote-oci-tasks-cache" / oci_key, ignore_errors=True)
-    (cache_dir / "config-includes" / f"{cfg_key}.toml").unlink(missing_ok=True)
+    assert not (cache_dir / "remote-oci-tasks-cache" / oci_key).exists(), "perl timeout must also discard partial oci dir"
+    assert not (cache_dir / "config-includes" / f"{cfg_key}.toml").exists(), "perl timeout must also discard partial config-include"
 
     # Clean warm-up exits 0 and populates the remaining entries.
     warm_env = {**env, "PATH": f"{stub_bin}:/usr/bin:/bin"}

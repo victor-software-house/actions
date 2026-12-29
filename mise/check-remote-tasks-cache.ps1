@@ -44,7 +44,7 @@ if ($pairs.Count -eq 0) {
     exit 0
 }
 
-function Test-GitIncludeCached {
+function Resolve-GitIncludeCachePaths {
     param([string]$Entry)
     $rest = $Entry.Substring(5)
     if ($rest -match '^(https?|ssh)://([^/].*?)//(.+)$') {
@@ -54,7 +54,7 @@ function Test-GitIncludeCached {
         $url = $Matches[1]
         $tail = $Matches[2]
     } else {
-        return $false
+        return $null
     }
     $qIdx = $tail.IndexOf('?')
     if ($qIdx -ge 0) {
@@ -69,46 +69,76 @@ function Test-GitIncludeCached {
         $ref = $Matches[1]
     }
     $key = Get-Sha256Hex -Text "$url$ref"
-    $target = Join-Path (Join-Path (Join-Path $cacheDir 'remote-git-tasks-cache') $key) ($relPath -replace '/', '\')
-    return (Test-Path -LiteralPath $target)
+    $repoDir = Join-Path (Join-Path $cacheDir 'remote-git-tasks-cache') $key
+    $target = Join-Path $repoDir ($relPath -replace '/', '\')
+    return [pscustomobject]@{ RepoDir = $repoDir; Target = $target }
 }
 
-function Test-ConfigIncludeCached {
+function Get-ConfigIncludeCachePath {
     param(
         [string]$AbsConfig,
         [string]$Ref
     )
     $key = Get-Sha256Hex -Text "$AbsConfig`n$Ref"
-    $target = Join-Path (Join-Path $cacheDir 'config-includes') "$key.toml"
-    return (Test-Path -LiteralPath $target -PathType Leaf)
+    return Join-Path (Join-Path $cacheDir 'config-includes') "$key.toml"
+}
+
+function Test-NonEmptyDir {
+    param([string]$DirPath)
+    return ((Test-Path -LiteralPath $DirPath -PathType Container) -and ($null -ne (Get-ChildItem -LiteralPath $DirPath -Force | Select-Object -First 1)))
 }
 
 function Test-AllIncludesCached {
     foreach ($pair in $pairs) {
         $inc = $pair.Include
         if ($pair.Kind -eq 'config') {
-            if (-not (Test-ConfigIncludeCached -AbsConfig $pair.Config -Ref $inc)) { return $false }
+            $cfgTarget = Get-ConfigIncludeCachePath -AbsConfig $pair.Config -Ref $inc
+            if (-not (Test-Path -LiteralPath $cfgTarget -PathType Leaf)) { return $false }
             continue
         }
         if ($inc.StartsWith('git::')) {
-            if (-not (Test-GitIncludeCached -Entry $inc)) { return $false }
+            $gitPaths = Resolve-GitIncludeCachePaths -Entry $inc
+            if ($null -eq $gitPaths -or -not (Test-Path -LiteralPath $gitPaths.Target)) { return $false }
         } elseif ($inc.StartsWith('oci::')) {
             $ociKey = Get-Sha256Hex -Text $inc.Substring(5)
             $ociDir = Join-Path (Join-Path $cacheDir 'remote-oci-tasks-cache') $ociKey
-            if (-not ((Test-Path -LiteralPath $ociDir -PathType Container) -and (Get-ChildItem -LiteralPath $ociDir -Force | Select-Object -First 1))) {
-                return $false
-            }
+            if (-not (Test-NonEmptyDir -DirPath $ociDir)) { return $false }
         } elseif ($inc.StartsWith('zip::')) {
             $zipKey = Get-Sha256Hex -Text $inc.Substring(5)
             $zipDir = Join-Path (Join-Path $cacheDir 'remote-zip-tasks-cache') $zipKey
-            if (-not ((Test-Path -LiteralPath $zipDir -PathType Container) -and (Get-ChildItem -LiteralPath $zipDir -Force | Select-Object -First 1))) {
-                return $false
-            }
+            if (-not (Test-NonEmptyDir -DirPath $zipDir)) { return $false }
         } else {
             return $false
         }
     }
     return $true
+}
+
+function Get-MissingWarmupTargets {
+    $targets = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($pair in $pairs) {
+        $inc = $pair.Include
+        if ($pair.Kind -eq 'config') {
+            $cfgTarget = Get-ConfigIncludeCachePath -AbsConfig $pair.Config -Ref $inc
+            if (-not (Test-Path -LiteralPath $cfgTarget -PathType Leaf)) { [void]$targets.Add($cfgTarget) }
+            continue
+        }
+        if ($inc.StartsWith('git::')) {
+            $gitPaths = Resolve-GitIncludeCachePaths -Entry $inc
+            if ($null -ne $gitPaths -and -not (Test-Path -LiteralPath $gitPaths.RepoDir)) {
+                [void]$targets.Add($gitPaths.RepoDir)
+            }
+        } elseif ($inc.StartsWith('oci::')) {
+            $ociKey = Get-Sha256Hex -Text $inc.Substring(5)
+            $ociDir = Join-Path (Join-Path $cacheDir 'remote-oci-tasks-cache') $ociKey
+            if (-not (Test-NonEmptyDir -DirPath $ociDir)) { [void]$targets.Add($ociDir) }
+        } elseif ($inc.StartsWith('zip::')) {
+            $zipKey = Get-Sha256Hex -Text $inc.Substring(5)
+            $zipDir = Join-Path (Join-Path $cacheDir 'remote-zip-tasks-cache') $zipKey
+            if (-not (Test-NonEmptyDir -DirPath $zipDir)) { [void]$targets.Add($zipDir) }
+        }
+    }
+    return [string[]]$targets
 }
 
 if (Test-AllIncludesCached) {
@@ -129,6 +159,8 @@ if ($env:MISE_REMOTE_TASKS_WARMUP_TIMEOUT -match '^[1-9][0-9]{0,3}$') {
     if ($parsedTimeout -le 3600) { $warmupTimeoutSec = $parsedTimeout }
 }
 
+$missingTargets = Get-MissingWarmupTargets
+
 $psi = [Diagnostics.ProcessStartInfo]::new($miseCmd.Source)
 $psi.Arguments = 'tasks ls'
 $psi.WorkingDirectory = [IO.Path]::GetFullPath($workDir)
@@ -142,7 +174,10 @@ try {
     $proc.BeginOutputReadLine()
     $proc.BeginErrorReadLine()
     if (-not $proc.WaitForExit($warmupTimeoutSec * 1000)) {
-        try { $proc.Kill($true) } catch {}
+        try {
+            $proc.Kill($true)
+            [void]$proc.WaitForExit(5000)
+        } catch {}
         [Console]::Error.WriteLine('Remote task cache warm-up timed out; skipping cache save')
     } elseif ($proc.ExitCode -ne 0) {
         [Console]::Error.WriteLine("Remote task cache warm-up failed (exit $($proc.ExitCode)); skipping cache save")
@@ -156,6 +191,11 @@ try {
 }
 
 if (-not $warmOk) {
+    foreach ($target in $missingTargets) {
+        if (Test-Path -LiteralPath $target) {
+            Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
     Write-HasFiles 'false'
     exit 0
 }
