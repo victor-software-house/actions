@@ -25,6 +25,16 @@ if (-not $cacheDir) {
     exit 0
 }
 
+$pendingFile = Get-RemoteTasksWarmupPendingFile -CacheDir $cacheDir
+if ($pendingFile) {
+    [void][IO.Directory]::CreateDirectory($env:RUNNER_TEMP)
+}
+
+if (-not (Clear-InterruptedWarmupEntries -CacheDir $cacheDir)) {
+    Write-HasFiles 'false'
+    exit 0
+}
+
 $pairs = [Collections.Generic.List[object]]::new()
 $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($dir in (Get-RemoteConfigDirs -WorkDir $workDir -RepoRoot $repoRoot)) {
@@ -70,7 +80,7 @@ function Resolve-GitIncludeCachePaths {
     }
     $key = Get-Sha256Hex -Text "$url$ref"
     $repoDir = Join-Path (Join-Path $cacheDir 'remote-git-tasks-cache') $key
-    $target = Join-Path $repoDir ($relPath -replace '/', '\')
+    $target = Join-Path $repoDir ($relPath -replace '/', [IO.Path]::DirectorySeparatorChar)
     return [pscustomobject]@{ RepoDir = $repoDir; Target = $target }
 }
 
@@ -159,7 +169,12 @@ if ($env:MISE_REMOTE_TASKS_WARMUP_TIMEOUT -match '^[1-9][0-9]{0,3}$') {
     if ($parsedTimeout -le 3600) { $warmupTimeoutSec = $parsedTimeout }
 }
 
-$missingTargets = Get-MissingWarmupTargets
+[string[]]$missingTargets = @(Get-MissingWarmupTargets)
+if ($pendingFile) {
+    $pendingTmp = "$pendingFile.tmp.$PID.$([Guid]::NewGuid().ToString('N'))"
+    [IO.File]::WriteAllLines($pendingTmp, $missingTargets, [Text.UTF8Encoding]::new($false))
+    [IO.File]::Move($pendingTmp, $pendingFile, $true)
+}
 
 $psi = [Diagnostics.ProcessStartInfo]::new($miseCmd.Source)
 $psi.Arguments = 'tasks ls'
@@ -187,19 +202,33 @@ try {
 } catch {
     [Console]::Error.WriteLine('Remote task cache warm-up failed; skipping cache save')
 } finally {
-    if ($null -ne $proc) { $proc.Dispose() }
+    if ($null -ne $proc) {
+        try {
+            if (-not $proc.HasExited) {
+                $proc.Kill($true)
+                [void]$proc.WaitForExit(5000)
+            }
+        } catch {}
+        $proc.Dispose()
+    }
 }
 
 if (-not $warmOk) {
-    foreach ($target in $missingTargets) {
-        if (Test-Path -LiteralPath $target) {
-            Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
-        }
+    $cleaned = if ($pendingFile) {
+        Clear-WarmupPendingFile -PendingFile $pendingFile
+    } else {
+        Remove-WarmupEntries -Paths $missingTargets
+    }
+    if (-not $cleaned) {
+        [Console]::Error.WriteLine('Could not discard partial remote task cache entries; keeping cleanup marker')
     }
     Write-HasFiles 'false'
     exit 0
 }
 
+if ($pendingFile) {
+    Remove-Item -LiteralPath $pendingFile -Force -ErrorAction SilentlyContinue
+}
 if (Test-AllIncludesCached) {
     Write-HasFiles 'true'
 } else {

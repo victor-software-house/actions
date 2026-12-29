@@ -526,3 +526,71 @@ parse_github_mirror_from_replacements() {
   [ -n "$host_and_path" ] || return 0
   printf '%s://%s\t%s\n' "$scheme" "$host_and_path" "$auth"
 }
+
+# Print the per-cache-dir pending warm-up marker path under RUNNER_TEMP, or
+# nothing when RUNNER_TEMP or cache_dir is empty.
+remote_tasks_warmup_pending_file() {
+  _rtwp_dir="${1:-}"
+  [ -n "${RUNNER_TEMP:-}" ] && [ -n "$_rtwp_dir" ] || return 0
+  case "$_rtwp_dir" in
+    /) ;;
+    *) _rtwp_dir="${_rtwp_dir%/}" ;;
+  esac
+  _rtwp_id=$(printf '%s' "$_rtwp_dir" | hash_stdin)
+  printf '%s/mise-remote-tasks-warmup-%s.pending\n' "${RUNNER_TEMP%/}" "$_rtwp_id"
+}
+
+# Remove every path listed in a pending warm-up file; return 1 if any survives.
+discard_warmup_entries() {
+  _dwe_list="${1:-}"
+  [ -n "$_dwe_list" ] && [ -f "$_dwe_list" ] || return 0
+  _dwe_failed=0
+  while IFS= read -r _dwe_path; do
+    [ -n "$_dwe_path" ] || continue
+    rm -rf -- "$_dwe_path" 2>/dev/null || true
+    if [ -e "$_dwe_path" ] || [ -L "$_dwe_path" ]; then
+      _dwe_failed=1
+    fi
+  done <"$_dwe_list"
+  return "$_dwe_failed"
+}
+
+# Remove every path listed in a pending warm-up file. Deletes the marker when
+# all entries are removed; otherwise rewrites the marker atomically with only
+# the surviving paths and returns 1 so later steps cannot evict entries
+# recreated in the meantime.
+discard_and_prune_pending_file() {
+  _dapp_pending="${1:-}"
+  [ -n "$_dapp_pending" ] && [ -f "$_dapp_pending" ] || return 0
+  if discard_warmup_entries "$_dapp_pending"; then
+    rm -f "$_dapp_pending"
+    return 0
+  fi
+  if _dapp_tmp=$(mktemp "${_dapp_pending}.tmp.XXXXXX"); then
+    _dapp_ok=1
+    while IFS= read -r _dapp_path; do
+      [ -n "$_dapp_path" ] || continue
+      if [ -e "$_dapp_path" ] || [ -L "$_dapp_path" ]; then
+        printf '%s\n' "$_dapp_path" || { _dapp_ok=0; break; }
+      fi
+    done <"$_dapp_pending" >"$_dapp_tmp" || _dapp_ok=0
+    if [ "$_dapp_ok" -ne 1 ] || ! mv -f "$_dapp_tmp" "$_dapp_pending"; then
+      rm -f "$_dapp_tmp"
+    fi
+  fi
+  return 1
+}
+
+# Scrub partial catalogs left by an interrupted warm-up in this job. Keeps only
+# surviving targets in the marker and returns 1 if any target cannot be removed.
+scrub_interrupted_warmup_entries() {
+  _siwe_dir="${1:-}"
+  _siwe_pending=$(remote_tasks_warmup_pending_file "$_siwe_dir")
+  [ -n "$_siwe_pending" ] && [ -f "$_siwe_pending" ] || return 0
+  if discard_and_prune_pending_file "$_siwe_pending"; then
+    printf 'Discarded partial remote task cache entries from interrupted warm-up\n' >&2
+    return 0
+  fi
+  printf 'Could not discard partial remote task cache entries; keeping cleanup marker\n' >&2
+  return 1
+}

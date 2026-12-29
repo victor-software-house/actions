@@ -377,3 +377,62 @@ function Get-GitHubMirrorFromReplacements {
         Auth = if ($Matches[2]) { $Matches[2] } else { '' }
     }
 }
+
+function Get-RemoteTasksWarmupPendingFile {
+    param([string]$CacheDir)
+    if (-not $env:RUNNER_TEMP -or -not $CacheDir) { return $null }
+    $keyInput = $CacheDir.TrimEnd('\', '/')
+    if (-not $keyInput) { $keyInput = $CacheDir }
+    $cacheId = Get-Sha256Hex -Text $keyInput
+    return Join-Path $env:RUNNER_TEMP "mise-remote-tasks-warmup-$cacheId.pending"
+}
+
+function Remove-WarmupEntries {
+    param([string[]]$Paths)
+    $allRemoved = $true
+    foreach ($target in $Paths) {
+        if (-not $target) { continue }
+        if (Test-Path -LiteralPath $target) {
+            Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        if (Test-Path -LiteralPath $target) {
+            $allRemoved = $false
+        }
+    }
+    return $allRemoved
+}
+
+function Clear-WarmupPendingFile {
+    param([string]$PendingFile)
+    if (-not $PendingFile -or -not (Test-Path -LiteralPath $PendingFile -PathType Leaf)) {
+        return $true
+    }
+    [string[]]$targets = @([IO.File]::ReadAllLines($PendingFile))
+    if (Remove-WarmupEntries -Paths $targets) {
+        Remove-Item -LiteralPath $PendingFile -Force -ErrorAction SilentlyContinue
+        return $true
+    }
+    [string[]]$surviving = @($targets | Where-Object { $_ -and (Test-Path -LiteralPath $_) })
+    $tmpFile = "$PendingFile.tmp.$PID.$([Guid]::NewGuid().ToString('N'))"
+    try {
+        [IO.File]::WriteAllLines($tmpFile, $surviving, [Text.UTF8Encoding]::new($false))
+        [IO.File]::Move($tmpFile, $PendingFile, $true)
+    } catch {
+        Remove-Item -LiteralPath $tmpFile -Force -ErrorAction SilentlyContinue
+    }
+    return $false
+}
+
+function Clear-InterruptedWarmupEntries {
+    param([string]$CacheDir)
+    $pendingFile = Get-RemoteTasksWarmupPendingFile -CacheDir $CacheDir
+    if (-not $pendingFile -or -not (Test-Path -LiteralPath $pendingFile -PathType Leaf)) {
+        return $true
+    }
+    if (-not (Clear-WarmupPendingFile -PendingFile $pendingFile)) {
+        [Console]::Error.WriteLine('Could not discard partial remote task cache entries; keeping cleanup marker')
+        return $false
+    }
+    [Console]::Error.WriteLine('Discarded partial remote task cache entries from interrupted warm-up')
+    return $true
+}

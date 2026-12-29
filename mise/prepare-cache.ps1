@@ -118,6 +118,9 @@ if (-not $cacheKeyInput) {
 }
 
 $remoteTasksCacheDir = Resolve-MiseCacheDir
+if ($remoteTasksCacheDir) {
+    [void](Clear-InterruptedWarmupEntries -CacheDir $remoteTasksCacheDir)
+}
 $remoteIncludes = Get-RemoteIncludes -WorkDir $workDir -RepoRoot $repoRoot -OsSuffix $osSuffix -MiseEnvList $miseEnvList
 $remoteTaskIncludes = Get-RemoteTaskIncludes -WorkDir $workDir -RepoRoot $repoRoot -OsSuffix $osSuffix -MiseEnvList $miseEnvList
 $utcDay = if ($env:MISE_REMOTE_TASKS_UTC_DAY) { $env:MISE_REMOTE_TASKS_UTC_DAY } else { [DateTime]::UtcNow.ToString('yyyy-MM-dd') }
