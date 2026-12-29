@@ -2,10 +2,11 @@
 # Restores or saves one directory as a zstd tar archive in the organization's
 # R2 build cache, keyed by commit:
 #
-#   <repository prefix>/<generation>/build-cache/<scope>/<commit>.tar.zst
+#   <namespace>/build-cache/<scope>/<commit>.tar.zst
 #
 # The r2-credentials action, run earlier in the job, exports the credentials
-# and the location of this repository's prefix.
+# and the namespace (`<repository_id>`, or `<repository_id>/<generation>` when
+# a generation is set).
 #
 #   build-cache.sh restore  restores the archive of the nearest commit: the
 #                           first of HEAD and its first parents, up to DEPTH

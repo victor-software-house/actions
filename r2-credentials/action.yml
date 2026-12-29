@@ -23,8 +23,10 @@ inputs:
       that use them, since they cannot be renewed; needed unless drop is true
     default: ""
   generation:
-    description: The cache generation; change it to start an empty namespace
-    default: v1
+    description: >-
+      Optional cache generation appended after the repository id; omit to use
+      the repository's default namespace, or set one to start an empty namespace
+    default: ""
   drop:
     description: >-
       true clears the credentials an earlier call exported, so the later steps

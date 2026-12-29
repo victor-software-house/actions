@@ -55,11 +55,11 @@ The [r2-credentials](../r2-credentials/README.md#drop) action describes what a d
 Each archive is a zstd-compressed tar of the directory, at:
 
 ```text
-<repository prefix>/<generation>/build-cache/<scope>/<commit>.tar.zst
+<namespace>/build-cache/<scope>/<commit>.tar.zst
 ```
 
-- The repository prefix and the generation come from the [r2-credentials](../r2-credentials/README.md) action, as mbx's do.
-  mbx keeps its objects under `<generation>/v<layout>/` of the same prefix.
+- The bucket URL and namespace (`<repository_id>`, or `<repository_id>/<generation>` when a generation is set) come from the [r2-credentials](../r2-credentials/README.md) action, as mbx's do.
+  mbx keeps its objects under `<namespace>/v1/` in the same bucket.
 - `scope` names what the build depends on besides the sources: the OS, the architecture and the toolchain.
   An archive never crosses scopes.
 - The commit is `GITHUB_SHA`.

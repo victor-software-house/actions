@@ -52,7 +52,7 @@ Code that must never reach the bucket runs in a job without `id-token: write`.
 | `endpoint` | empty | The release mirror's address, from an organization secret; empty exports no credentials |
 | `key` | empty | The key in the user name of the job's mirror login |
 | `ttl-minutes` | empty | How long the credentials last, from 10 to 360; needed unless `drop` is `true` |
-| `generation` | `v1` | The cache generation; a new one starts an empty namespace |
+| `generation` | empty | Optional cache generation appended after the repository id; a new one starts an empty namespace |
 | `drop` | `false` | `true` clears the credentials an earlier call exported |
 
 ## Outputs

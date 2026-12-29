@@ -55,8 +55,13 @@ check_inputs() {
   if [ "$TTL_MINUTES" -lt 10 ] || [ "$TTL_MINUTES" -gt 360 ]; then
     fail "ttl-minutes must be a whole number from 10 to 360, got $TTL_MINUTES"
   fi
-  if ! [[ "$GENERATION" =~ ^[a-z0-9-]{1,32}$ ]]; then
-    fail "generation must match ^[a-z0-9-]{1,32}$, got '$GENERATION'"
+  if [ -n "$GENERATION" ]; then
+    if ! [[ "$GENERATION" =~ ^[a-z0-9-]{1,32}$ ]]; then
+      fail "generation must match ^[a-z0-9-]{1,32}$, got '$GENERATION'"
+    fi
+    case "$GENERATION" in
+      v1 | build-cache) fail "generation '$GENERATION' is a reserved layout segment" ;;
+    esac
   fi
   case "$KEY" in
     *[!A-Za-z0-9_~-]*) fail "the key holds characters a user name cannot carry" ;;
@@ -78,15 +83,20 @@ oidc_token() {
 
 # The mirror's answer to OIDC token $2 at route $1, or nothing.
 exchange() {
-  local credential
+  local credential payload
   if [ -n "$KEY" ]; then
     credential=$(printf 'user = "ci.%s:%s"' "$KEY" "$2")
   else
     credential=$(printf 'header = "Authorization: Bearer %s"' "$2")
   fi
+  if [ -n "$GENERATION" ]; then
+    payload="{\"ttl_minutes\": $TTL_MINUTES, \"generation\": \"$GENERATION\"}"
+  else
+    payload="{\"ttl_minutes\": $TTL_MINUTES}"
+  fi
   printf '%s\nheader = "Content-Type: application/json"\n' "$credential" |
     curl -fsS --connect-timeout 5 --max-time 10 --retry 2 --retry-max-time 20 \
-      --config - -X POST --data "{\"ttl_minutes\": $TTL_MINUTES, \"generation\": \"$GENERATION\"}" "$1" ||
+      --config - -X POST --data "$payload" "$1" ||
     true
 }
 
@@ -137,14 +147,15 @@ main() {
   echo "::add-mask::$oidc"
   reply=$(exchange "$route" "$oidc")
   # A partial answer would leave a broken remote configuration.
-  for name in remote_url access_key_id secret_access_key session_token s3_endpoint; do
+  for name in remote_url namespace access_key_id secret_access_key session_token s3_endpoint; do
     if [ -z "$(field "$reply" "$name")" ]; then
       echo "::warning::The release mirror gave no complete answer, so the job gets no build cache credentials"
       return 0
     fi
   done
-  # Do not mask `namespace`: it is a short public cache generation (such as `v1`),
-  # and masking it censors unrelated `v1.*` version strings in job logs.
+  # Do not mask `namespace`: it is the repository id (plus an optional
+  # generation), which is non-secret, and masking short values would censor
+  # unrelated strings in job logs.
   for name in remote_url s3_endpoint access_key_id secret_access_key session_token; do
     value=$(field "$reply" "$name")
     if [ -n "$value" ]; then
