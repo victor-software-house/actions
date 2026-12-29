@@ -135,7 +135,7 @@ jobs:
       # run saved one. A caller with no lock file keeps the default key.
       - name: Install locked tools
         timeout-minutes: 5
-        uses: victor-software-house/actions/mise@7632d148c3b1f98142701f00401a39f860317663 # main, 2026-12-28
+        uses: victor-software-house/actions/mise@f38c3749cc192fdae6108405975fa8712e1d1679 # main, 2026-12-29
         env:
           MISE_LOCK_HASH: ${{ hashFiles(format('{0}/mise*.lock', inputs.working-directory)) }}
         with:
@@ -176,9 +176,11 @@ jobs:
           if [ "$SCOPE" = version ] || [ "$SCOPE" = docs ]; then
             candidates+=(check:versions)
           fi
+          tasks_json=$(mise tasks ls --hidden --json)
+          available=$(jq -r '.[] | .name, (.aliases[]? // empty)' <<<"$tasks_json")
           tasks=()
           for task in "${candidates[@]}"; do
-            if mise tasks info "$task" >/dev/null 2>&1; then
+            if grep -qxF "$task" <<<"$available"; then
               tasks+=("$task")
             fi
           done

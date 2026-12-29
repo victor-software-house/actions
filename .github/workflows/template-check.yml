@@ -214,7 +214,7 @@ jobs:
           repositories: ${{ steps.template.outputs.name }}
           permission-contents: read
       - name: Install mise
-        uses: victor-software-house/actions/mise@7632d148c3b1f98142701f00401a39f860317663 # main, 2026-12-28
+        uses: victor-software-house/actions/mise@f38c3749cc192fdae6108405975fa8712e1d1679 # main, 2026-12-29
         with:
           mirror-url: ${{ secrets.RELEASE_MIRROR_URL }}
           mirror-key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
