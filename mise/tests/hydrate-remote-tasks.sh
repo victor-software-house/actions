@@ -119,12 +119,14 @@ env -i PATH="$PATH" GITHUB_WORKSPACE="$mono" GITHUB_OUTPUT="$out_nohome" \
 [ -z "$(sed -n 's/^remote_tasks_cache_key=//p' "$out_nohome")" ] || { echo "FAIL case 2c: expected empty key without HOME" >&2; exit 1; }
 
 # 3. End-to-end hydration against local mock mirror + fallback + symlink escape + completeness check + offline mise execution.
-python3 - "$hydrate_script" "$check_script" "$tmp" <<'PY'
-import base64, hashlib, http.server, io, os, pathlib, shutil, subprocess, sys, tarfile, threading
+check_ps1="$repo_root/mise/check-remote-tasks-cache.ps1"
+python3 - "$hydrate_script" "$check_script" "$check_ps1" "$tmp" <<'PY'
+import base64, hashlib, http.server, io, os, pathlib, shutil, signal, subprocess, sys, tarfile, threading, time
 
 hydrate_script = sys.argv[1]
 check_script = sys.argv[2]
-tmp = pathlib.Path(sys.argv[3])
+check_ps1 = sys.argv[3]
+tmp = pathlib.Path(sys.argv[4])
 
 def make_tar_gz(top_dir: str, files: dict[str, tuple[bytes, int]], symlinks: dict[str, str] | None = None) -> bytes:
     buf = io.BytesIO()
@@ -336,25 +338,288 @@ sleep 5
     chk_after_timeout = subprocess.run(["sh", check_script], env=no_mise_env, capture_output=True, text=True, check=True)
     assert chk_after_timeout.stdout.strip() == "false", f"repeat check after timed-out warm-up must stay false, got {chk_after_timeout.stdout!r}"
 
-    # Also prove perl timeout fallback works when neither timeout nor gtimeout is on PATH.
+    # Also prove perl timeout fallback works when neither timeout nor gtimeout is on PATH:
+    # 1) timeout kills child AND grandchild process group and discards partial files;
+    # 2) child signal death maps to non-zero exit (128+sig), not 0;
+    # 3) SIGTERM sent to perl forwards TERM/KILL to the child process group.
     perl_only_bin = tmp / "perl-only-bin"
     perl_only_bin.mkdir(exist_ok=True)
-    for cmd in ("awk", "basename", "dirname", "ls", "mkdir", "mktemp", "perl", "rm", "sh", "shasum", "sha256sum", "sleep", "sort", "tr", "cut"):
+    for cmd in ("awk", "basename", "dirname", "kill", "ls", "mkdir", "mktemp", "mv", "perl", "rm", "sh", "shasum", "sha256sum", "sleep", "sort", "tr", "cut"):
         found = shutil.which(cmd)
         if found:
             dst = perl_only_bin / cmd
             if not dst.exists():
                 dst.symlink_to(found)
-    perl_slow_env = {**env, "PATH": f"{slow_bin}:{perl_only_bin}", "MISE_REMOTE_TASKS_WARMUP_TIMEOUT": "1"}
+
+    def wait_for_file(path: pathlib.Path, deadline_sec: float = 5.0) -> None:
+        end = time.monotonic() + deadline_sec
+        while time.monotonic() < end:
+            if path.exists() and path.stat().st_size > 0:
+                return
+            time.sleep(0.05)
+        raise AssertionError(f"timed out waiting for {path}")
+
+    def assert_pid_dead(pid: int, deadline_sec: float = 3.0) -> None:
+        end = time.monotonic() + deadline_sec
+        while time.monotonic() < end:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.05)
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            return
+        raise AssertionError(f"process {pid} survived termination")
+
+    runner_temp = tmp / "runner-temp"
+    runner_temp.mkdir(exist_ok=True)
+
+    # 3a. Perl timeout kills child and grandchild in its process group.
+    pg_bin = tmp / "pg-bin"
+    pg_bin.mkdir(exist_ok=True)
+    pg_grandchild = tmp / "pg-grandchild.pid"
+    pg_mise = pg_bin / "mise"
+    pg_mise.write_text(f"""#!/bin/sh
+mkdir -p "{cache_dir}/remote-oci-tasks-cache/{oci_key}" "{cache_dir}/config-includes"
+printf 'partial\\n' >"{cache_dir}/remote-oci-tasks-cache/{oci_key}/task.sh"
+printf '[env]\\n' >"{cache_dir}/config-includes/{cfg_key}.toml"
+sleep 30 &
+printf '%s\\n' "$!" >"{pg_grandchild}"
+wait
+""")
+    pg_mise.chmod(0o755)
+    perl_slow_env = {
+        **env,
+        "PATH": f"{pg_bin}:{perl_only_bin}",
+        "RUNNER_TEMP": str(runner_temp),
+        "MISE_REMOTE_TASKS_WARMUP_TIMEOUT": "1",
+    }
     chk_perl_timeout = subprocess.run(["sh", check_script], env=perl_slow_env, capture_output=True, text=True, check=True)
     assert chk_perl_timeout.stdout.strip() == "false", f"expected false on perl timed-out warm-up, got {chk_perl_timeout.stdout!r}"
+    assert "timed out" in chk_perl_timeout.stderr, chk_perl_timeout.stderr
     assert not (cache_dir / "remote-oci-tasks-cache" / oci_key).exists(), "perl timeout must also discard partial oci dir"
     assert not (cache_dir / "config-includes" / f"{cfg_key}.toml").exists(), "perl timeout must also discard partial config-include"
+    assert not list(runner_temp.glob("mise-remote-tasks-warmup-*.pending")), "pending marker must be cleared after handled timeout"
+    assert_pid_dead(int(pg_grandchild.read_text().strip()))
+
+    # 3b. Perl fallback maps a signal-killed child (SIGKILL -> 137) to non-zero, never 0.
+    sig_bin = tmp / "sig-bin"
+    sig_bin.mkdir(exist_ok=True)
+    sig_mise = sig_bin / "mise"
+    sig_mise.write_text(f"""#!/bin/sh
+mkdir -p "{cache_dir}/remote-oci-tasks-cache/{oci_key}" "{cache_dir}/config-includes"
+printf 'partial\\n' >"{cache_dir}/remote-oci-tasks-cache/{oci_key}/task.sh"
+printf '[env]\\n' >"{cache_dir}/config-includes/{cfg_key}.toml"
+kill -KILL $$
+""")
+    sig_mise.chmod(0o755)
+    perl_sig_env = {
+        **env,
+        "PATH": f"{sig_bin}:{perl_only_bin}",
+        "RUNNER_TEMP": str(runner_temp),
+        "MISE_REMOTE_TASKS_WARMUP_TIMEOUT": "10",
+    }
+    chk_perl_sig = subprocess.run(["sh", check_script], env=perl_sig_env, capture_output=True, text=True, check=True)
+    assert chk_perl_sig.stdout.strip() == "false", f"expected false on signal-killed warm-up, got {chk_perl_sig.stdout!r}"
+    assert "exit 137" in chk_perl_sig.stderr, f"expected exit 137 in stderr, got {chk_perl_sig.stderr!r}"
+    assert not (cache_dir / "remote-oci-tasks-cache" / oci_key).exists(), "signal death must discard partial oci dir"
+    assert not (cache_dir / "config-includes" / f"{cfg_key}.toml").exists(), "signal death must discard partial config-include"
+
+    # 3c. Perl fallback forwards SIGTERM to the child process group on cancellation.
+    term_bin = tmp / "term-bin"
+    term_bin.mkdir(exist_ok=True)
+    term_perl_pid = tmp / "term-perl.pid"
+    term_grandchild = tmp / "term-grandchild.pid"
+    term_ready = tmp / "term.ready"
+    term_mise = term_bin / "mise"
+    term_mise.write_text(f"""#!/bin/sh
+mkdir -p "{cache_dir}/remote-oci-tasks-cache/{oci_key}" "{cache_dir}/config-includes"
+printf 'partial\\n' >"{cache_dir}/remote-oci-tasks-cache/{oci_key}/task.sh"
+printf '[env]\\n' >"{cache_dir}/config-includes/{cfg_key}.toml"
+printf '%s\\n' "$PPID" >"{term_perl_pid}"
+sleep 30 &
+printf '%s\\n' "$!" >"{term_grandchild}"
+printf 'ready\\n' >"{term_ready}"
+wait
+""")
+    term_mise.chmod(0o755)
+    perl_term_env = {
+        **env,
+        "PATH": f"{term_bin}:{perl_only_bin}",
+        "RUNNER_TEMP": str(runner_temp),
+        "MISE_REMOTE_TASKS_WARMUP_TIMEOUT": "30",
+    }
+    term_proc = subprocess.Popen(["sh", check_script], env=perl_term_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        wait_for_file(term_ready)
+        os.kill(int(term_perl_pid.read_text().strip()), signal.SIGTERM)
+        t_out, t_err = term_proc.communicate(timeout=5)
+    finally:
+        if term_proc.poll() is None:
+            term_proc.kill()
+            term_proc.wait()
+    assert term_proc.returncode == 0 and t_out.strip() == "false", (term_proc.returncode, t_out, t_err)
+    assert "exit 143" in t_err, f"expected exit 143 on SIGTERM cancellation, got {t_err!r}"
+    assert_pid_dead(int(term_grandchild.read_text().strip()))
+    assert not (cache_dir / "remote-oci-tasks-cache" / oci_key).exists(), "SIGTERM must discard partial oci dir"
+    assert not (cache_dir / "config-includes" / f"{cfg_key}.toml").exists(), "SIGTERM must discard partial config-include"
+
+    # 3d. Hard-killed check-remote-tasks-cache (simulating a step timeout in a
+    # continue-on-error install) persists pending targets in RUNNER_TEMP so the
+    # same-job retry scrubs partial files instead of approving an incomplete cache.
+    kill_bin = tmp / "kill-bin"
+    kill_bin.mkdir(exist_ok=True)
+    kill_ready = tmp / "kill.ready"
+    kill_mise = kill_bin / "mise"
+    kill_mise.write_text(f"""#!/bin/sh
+mkdir -p "{cache_dir}/remote-oci-tasks-cache/{oci_key}" "{cache_dir}/config-includes"
+printf 'partial\\n' >"{cache_dir}/remote-oci-tasks-cache/{oci_key}/task.sh"
+printf '[env]\\n' >"{cache_dir}/config-includes/{cfg_key}.toml"
+printf 'ready\\n' >"{kill_ready}"
+sleep 30
+""")
+    kill_mise.chmod(0o755)
+    kill_env = {
+        **env,
+        "PATH": f"{kill_bin}:{perl_only_bin}",
+        "RUNNER_TEMP": str(runner_temp),
+        "MISE_REMOTE_TASKS_WARMUP_TIMEOUT": "30",
+    }
+    kill_proc = subprocess.Popen(
+        ["sh", check_script],
+        env=kill_env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    try:
+        wait_for_file(kill_ready)
+        os.killpg(kill_proc.pid, signal.SIGKILL)
+        kill_proc.wait(timeout=5)
+    finally:
+        if kill_proc.poll() is None:
+            os.killpg(kill_proc.pid, signal.SIGKILL)
+            kill_proc.wait()
+    assert list(runner_temp.glob("mise-remote-tasks-warmup-*.pending")), "pending marker must survive SIGKILL in RUNNER_TEMP"
+    assert (cache_dir / "remote-oci-tasks-cache" / oci_key).exists(), "test precondition: partial oci dir left on disk"
+    retry_env = {**no_mise_env, "RUNNER_TEMP": str(runner_temp)}
+    chk_retry = subprocess.run(["sh", check_script], env=retry_env, capture_output=True, text=True, check=True)
+    assert chk_retry.stdout.strip() == "false", f"retry must not approve partial cache after SIGKILL, got {chk_retry.stdout!r}"
+    assert "interrupted warm-up" in chk_retry.stderr, chk_retry.stderr
+    assert not (cache_dir / "remote-oci-tasks-cache" / oci_key).exists(), "retry must scrub partial oci dir"
+    assert not (cache_dir / "config-includes" / f"{cfg_key}.toml").exists(), "retry must scrub partial config-include"
+    assert (cache_dir / "remote-git-tasks-cache" / key_a / "tasks" / "hello.toml").exists(), "retry must preserve pre-hydrated repo-a"
+    assert not list(runner_temp.glob("mise-remote-tasks-warmup-*.pending")), "retry must clear pending marker after cleanup"
+
+    # 3e. PowerShell parity when a working pwsh binary is available: timeout tree-kill + RUNNER_TEMP retry cleanup.
+    pwsh_bin = shutil.which("pwsh")
+    pwsh_ready = False
+    if pwsh_bin:
+        pwsh_probe = subprocess.run([pwsh_bin, "-NoLogo", "-NoProfile", "-Command", "exit 0"], capture_output=True)
+        pwsh_ready = pwsh_probe.returncode == 0
+    if pwsh_ready:
+        ps_grandchild = tmp / "ps-grandchild.pid"
+        ps_bin = tmp / "ps-bin"
+        ps_bin.mkdir(exist_ok=True)
+        ps_mise = ps_bin / "mise"
+        ps_mise.write_text(f"""#!/bin/sh
+mkdir -p "{cache_dir}/remote-oci-tasks-cache/{oci_key}" "{cache_dir}/config-includes"
+printf 'partial\\n' >"{cache_dir}/remote-oci-tasks-cache/{oci_key}/task.sh"
+printf '[env]\\n' >"{cache_dir}/config-includes/{cfg_key}.toml"
+sleep 30 &
+printf '%s\\n' "$!" >"{ps_grandchild}"
+wait
+""")
+        ps_mise.chmod(0o755)
+        ps_env = {
+            **env,
+            "GITHUB_WORKSPACE": str(proj.resolve()),
+            "WORK_DIR": str(proj.resolve()),
+            "PATH": f"{ps_bin}:{os.environ['PATH']}",
+            "RUNNER_TEMP": str(runner_temp),
+            "MISE_REMOTE_TASKS_WARMUP_TIMEOUT": "1",
+        }
+        chk_ps_timeout = subprocess.run(
+            ["pwsh", "-NoLogo", "-NoProfile", "-File", check_ps1],
+            env=ps_env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert chk_ps_timeout.stdout.strip() == "false", (chk_ps_timeout.stdout, chk_ps_timeout.stderr)
+        assert "timed out" in chk_ps_timeout.stderr, chk_ps_timeout.stderr
+        assert_pid_dead(int(ps_grandchild.read_text().strip()))
+        assert not (cache_dir / "remote-oci-tasks-cache" / oci_key).exists(), "pwsh timeout must discard partial oci dir"
+        assert not (cache_dir / "config-includes" / f"{cfg_key}.toml").exists(), "pwsh timeout must discard partial config-include"
+        assert not list(runner_temp.glob("mise-remote-tasks-warmup-*.pending")), "pwsh timeout must clear pending marker"
+
+        # Simulate a SIGKILLed pwsh attempt leaving partial files + pending marker in RUNNER_TEMP.
+        ps_kill_ready = tmp / "ps-kill.ready"
+        ps_kill_bin = tmp / "ps-kill-bin"
+        ps_kill_bin.mkdir(exist_ok=True)
+        ps_kill_mise = ps_kill_bin / "mise"
+        ps_kill_mise.write_text(f"""#!/bin/sh
+mkdir -p "{cache_dir}/remote-oci-tasks-cache/{oci_key}" "{cache_dir}/config-includes"
+printf 'partial\\n' >"{cache_dir}/remote-oci-tasks-cache/{oci_key}/task.sh"
+printf '[env]\\n' >"{cache_dir}/config-includes/{cfg_key}.toml"
+printf 'ready\\n' >"{ps_kill_ready}"
+sleep 30
+""")
+        ps_kill_mise.chmod(0o755)
+        ps_kill_env = {
+            **env,
+            "GITHUB_WORKSPACE": str(proj.resolve()),
+            "WORK_DIR": str(proj.resolve()),
+            "PATH": f"{ps_kill_bin}:{os.environ['PATH']}",
+            "RUNNER_TEMP": str(runner_temp),
+            "MISE_REMOTE_TASKS_WARMUP_TIMEOUT": "30",
+        }
+        ps_kill_proc = subprocess.Popen(
+            ["pwsh", "-NoLogo", "-NoProfile", "-File", check_ps1],
+            env=ps_kill_env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        )
+        try:
+            wait_for_file(ps_kill_ready)
+            os.killpg(ps_kill_proc.pid, signal.SIGKILL)
+            ps_kill_proc.wait(timeout=5)
+        finally:
+            if ps_kill_proc.poll() is None:
+                os.killpg(ps_kill_proc.pid, signal.SIGKILL)
+                ps_kill_proc.wait()
+        assert list(runner_temp.glob("mise-remote-tasks-warmup-*.pending")), "pwsh pending marker must survive SIGKILL"
+        ps_retry_env = {
+            **env,
+            "GITHUB_WORKSPACE": str(proj.resolve()),
+            "WORK_DIR": str(proj.resolve()),
+            "PATH": f"{os.path.dirname(shutil.which('pwsh'))}:/usr/bin:/bin",
+            "RUNNER_TEMP": str(runner_temp),
+        }
+        chk_ps_retry = subprocess.run(
+            ["pwsh", "-NoLogo", "-NoProfile", "-File", check_ps1],
+            env=ps_retry_env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert chk_ps_retry.stdout.strip() == "false", (chk_ps_retry.stdout, chk_ps_retry.stderr)
+        assert "interrupted warm-up" in chk_ps_retry.stderr, chk_ps_retry.stderr
+        assert not (cache_dir / "remote-oci-tasks-cache" / oci_key).exists(), "pwsh retry must scrub partial oci dir"
+        assert not (cache_dir / "config-includes" / f"{cfg_key}.toml").exists(), "pwsh retry must scrub partial config-include"
+        assert (cache_dir / "remote-git-tasks-cache" / key_a / "tasks" / "hello.toml").exists(), "pwsh retry must preserve repo-a"
+        assert not list(runner_temp.glob("mise-remote-tasks-warmup-*.pending")), "pwsh retry must clear pending marker"
 
     # Clean warm-up exits 0 and populates the remaining entries.
-    warm_env = {**env, "PATH": f"{stub_bin}:/usr/bin:/bin"}
+    warm_env = {**env, "PATH": f"{stub_bin}:/usr/bin:/bin", "RUNNER_TEMP": str(runner_temp)}
     chk_warmed = subprocess.run(["sh", check_script], env=warm_env, capture_output=True, text=True, check=True)
     assert chk_warmed.stdout.strip() == "true", f"expected true after warm-up, got {chk_warmed.stdout!r}"
+    assert not list(runner_temp.glob("mise-remote-tasks-warmup-*.pending")), "clean warm-up must clear pending marker"
 
     # Remove the extra test entries so only repo-a + repo-b remain for offline mise execution.
     (proj / "mise.toml").write_text(f'''[settings]

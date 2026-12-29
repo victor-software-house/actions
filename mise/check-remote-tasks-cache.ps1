@@ -25,6 +25,31 @@ if (-not $cacheDir) {
     exit 0
 }
 
+function Remove-WarmupEntries {
+    param([string[]]$Paths)
+    foreach ($target in $Paths) {
+        if ($target -and (Test-Path -LiteralPath $target)) {
+            Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+$pendingFile = $null
+if ($env:RUNNER_TEMP) {
+    [void][IO.Directory]::CreateDirectory($env:RUNNER_TEMP)
+    $cacheKeyInput = $cacheDir.TrimEnd('\', '/')
+    if (-not $cacheKeyInput) { $cacheKeyInput = $cacheDir }
+    $cacheId = Get-Sha256Hex -Text $cacheKeyInput
+    $pendingFile = Join-Path $env:RUNNER_TEMP "mise-remote-tasks-warmup-$cacheId.pending"
+}
+
+if ($pendingFile -and (Test-Path -LiteralPath $pendingFile -PathType Leaf)) {
+    $staleTargets = [IO.File]::ReadAllLines($pendingFile)
+    Remove-WarmupEntries -Paths $staleTargets
+    Remove-Item -LiteralPath $pendingFile -Force -ErrorAction SilentlyContinue
+    [Console]::Error.WriteLine('Discarded partial remote task cache entries from interrupted warm-up')
+}
+
 $pairs = [Collections.Generic.List[object]]::new()
 $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($dir in (Get-RemoteConfigDirs -WorkDir $workDir -RepoRoot $repoRoot)) {
@@ -70,7 +95,7 @@ function Resolve-GitIncludeCachePaths {
     }
     $key = Get-Sha256Hex -Text "$url$ref"
     $repoDir = Join-Path (Join-Path $cacheDir 'remote-git-tasks-cache') $key
-    $target = Join-Path $repoDir ($relPath -replace '/', '\')
+    $target = Join-Path $repoDir ($relPath -replace '/', [IO.Path]::DirectorySeparatorChar)
     return [pscustomobject]@{ RepoDir = $repoDir; Target = $target }
 }
 
@@ -160,6 +185,11 @@ if ($env:MISE_REMOTE_TASKS_WARMUP_TIMEOUT -match '^[1-9][0-9]{0,3}$') {
 }
 
 $missingTargets = Get-MissingWarmupTargets
+if ($pendingFile) {
+    $pendingTmp = "$pendingFile.tmp.$PID.$([Guid]::NewGuid().ToString('N'))"
+    [IO.File]::WriteAllLines($pendingTmp, $missingTargets, [Text.UTF8Encoding]::new($false))
+    [IO.File]::Move($pendingTmp, $pendingFile, $true)
+}
 
 $psi = [Diagnostics.ProcessStartInfo]::new($miseCmd.Source)
 $psi.Arguments = 'tasks ls'
@@ -187,22 +217,36 @@ try {
 } catch {
     [Console]::Error.WriteLine('Remote task cache warm-up failed; skipping cache save')
 } finally {
-    if ($null -ne $proc) { $proc.Dispose() }
+    if ($null -ne $proc) {
+        try {
+            if (-not $proc.HasExited) {
+                $proc.Kill($true)
+                [void]$proc.WaitForExit(5000)
+            }
+        } catch {}
+        $proc.Dispose()
+    }
 }
 
 if (-not $warmOk) {
-    foreach ($target in $missingTargets) {
-        if (Test-Path -LiteralPath $target) {
-            Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
-        }
+    Remove-WarmupEntries -Paths $missingTargets
+    if ($pendingFile) {
+        Remove-Item -LiteralPath $pendingFile -Force -ErrorAction SilentlyContinue
     }
     Write-HasFiles 'false'
     exit 0
 }
 
 if (Test-AllIncludesCached) {
+    if ($pendingFile) {
+        Remove-Item -LiteralPath $pendingFile -Force -ErrorAction SilentlyContinue
+    }
     Write-HasFiles 'true'
 } else {
+    Remove-WarmupEntries -Paths $missingTargets
+    if ($pendingFile) {
+        Remove-Item -LiteralPath $pendingFile -Force -ErrorAction SilentlyContinue
+    }
     [Console]::Error.WriteLine('Remote task catalogs remain incomplete after warm-up; skipping cache save')
     Write-HasFiles 'false'
 }

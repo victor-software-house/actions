@@ -34,11 +34,47 @@ emit_result() {
 }
 
 [ -n "$cache_dir" ] || { emit_result "false"; exit 0; }
+case "$cache_dir" in
+  /) ;;
+  *) cache_dir="${cache_dir%/}" ;;
+esac
 
 # Collect unique "<kind>\t<abs_cfg>\t<include>" triples across ancestor configs.
+# Persist the missing-target list in RUNNER_TEMP before warm-up starts.
+# A retry in the same job then scrubs partial catalogs left by a step timeout.
 pairs_file=$(mktemp)
-missing_file=$(mktemp)
-trap 'rm -f "$pairs_file" "$missing_file"' EXIT
+pending_tmp=""
+pending_ephemeral=0
+if [ -n "${RUNNER_TEMP:-}" ]; then
+  mkdir -p "$RUNNER_TEMP"
+  cache_id=$(printf '%s' "$cache_dir" | hash_stdin)
+  pending_file="$RUNNER_TEMP/mise-remote-tasks-warmup-${cache_id}.pending"
+else
+  pending_file=$(mktemp)
+  pending_ephemeral=1
+fi
+cleanup() {
+  rm -f "$pairs_file" "${pending_tmp:-}"
+  if [ "$pending_ephemeral" -eq 1 ]; then
+    rm -f "$pending_file"
+  fi
+}
+trap cleanup EXIT
+
+discard_warmup_entries() {
+  _dwe_list="$1"
+  [ -f "$_dwe_list" ] || return 0
+  while IFS= read -r _dwe_path; do
+    [ -n "$_dwe_path" ] || continue
+    rm -rf -- "$_dwe_path"
+  done <"$_dwe_list"
+}
+
+if [ "$pending_ephemeral" -eq 0 ] && [ -f "$pending_file" ]; then
+  discard_warmup_entries "$pending_file"
+  rm -f "$pending_file"
+  printf 'Discarded partial remote task cache entries from interrupted warm-up\n' >&2
+fi
 
 remote_config_dirs "$work_dir" "$repo_root" | while IFS= read -r dir; do
   [ -n "$dir" ] || continue
@@ -131,9 +167,15 @@ all_includes_cached() {
   return 0
 }
 
-# Record cache paths missing before warm-up so a failed/timed-out run can clean
-# partial writes without removing already-hydrated catalogs.
+# Record cache paths missing before warm-up so a failed, timed-out, or
+# interrupted run can clean partial writes without removing already-hydrated
+# catalogs. Write atomically into pending_file before starting mise.
 record_missing_warmup_targets() {
+  if [ "$pending_ephemeral" -eq 0 ]; then
+    pending_tmp=$(mktemp "$RUNNER_TEMP/mise-remote-tasks-warmup-${cache_id}.tmp.XXXXXX")
+  else
+    pending_tmp=$(mktemp)
+  fi
   _rmwt_tab=$(printf '\t')
   while IFS="$_rmwt_tab" read -r _rmwt_kind _rmwt_cfg _rmwt_inc; do
     [ -n "$_rmwt_inc" ] || continue
@@ -159,14 +201,9 @@ record_missing_warmup_targets() {
         is_non_empty_dir "$_rmwt_zip_dir" || printf '%s\n' "$_rmwt_zip_dir"
         ;;
     esac
-  done <"$pairs_file" | LC_ALL=C sort -u >"$missing_file"
-}
-
-discard_warmup_entries() {
-  while IFS= read -r _dwe_path; do
-    [ -n "$_dwe_path" ] || continue
-    rm -rf -- "$_dwe_path"
-  done <"$missing_file"
+  done <"$pairs_file" | LC_ALL=C sort -u >"$pending_tmp"
+  mv -f "$pending_tmp" "$pending_file"
+  pending_tmp=""
 }
 
 if all_includes_cached; then
@@ -192,12 +229,13 @@ record_missing_warmup_targets
 
 warm_status=0
 if command -v timeout >/dev/null 2>&1; then
-  (cd "$work_dir" && timeout "$warmup_timeout" mise tasks ls >/dev/null 2>&1) || warm_status=$?
+  (cd "$work_dir" && timeout -k 1 "$warmup_timeout" mise tasks ls >/dev/null 2>&1) || warm_status=$?
 elif command -v gtimeout >/dev/null 2>&1; then
-  (cd "$work_dir" && gtimeout "$warmup_timeout" mise tasks ls >/dev/null 2>&1) || warm_status=$?
+  (cd "$work_dir" && gtimeout -k 1 "$warmup_timeout" mise tasks ls >/dev/null 2>&1) || warm_status=$?
 elif command -v perl >/dev/null 2>&1; then
   (cd "$work_dir" && perl -e '
     use Errno qw(EINTR);
+    use POSIX qw(SIGALRM SIGINT SIGTERM sigaction);
     my $secs = shift;
     my $pid = fork();
     exit 1 unless defined $pid;
@@ -206,27 +244,49 @@ elif command -v perl >/dev/null 2>&1; then
       exec @ARGV;
       exit 127;
     }
+    eval { setpgrp($pid, $pid); };
     my $timed_out = 0;
-    local $SIG{ALRM} = sub {
-      $timed_out = 1;
+    my $killed_sig = 0;
+    my $terminating = 0;
+    my $terminate = sub {
+      alarm 0;
+      return if $terminating;
+      $terminating = 1;
       kill "TERM", -$pid;
       select(undef, undef, undef, 0.5);
       kill "KILL", -$pid;
     };
+    sigaction SIGALRM, POSIX::SigAction->new(sub {
+      $timed_out = 1;
+      $terminate->();
+    }, undef, 0);
+    sigaction SIGTERM, POSIX::SigAction->new(sub {
+      $killed_sig = SIGTERM;
+      $terminate->();
+    }, undef, 0);
+    sigaction SIGINT, POSIX::SigAction->new(sub {
+      $killed_sig = SIGINT;
+      $terminate->();
+    }, undef, 0);
     alarm $secs;
     my $reaped;
     do { $reaped = waitpid($pid, 0); } while $reaped < 0 && $! == EINTR;
     alarm 0;
-    exit($timed_out ? 124 : ($? & 127 ? 128 + ($? & 127) : ($? >> 8)));
+    exit 124 if $timed_out;
+    exit(128 + $killed_sig) if $killed_sig;
+    exit 1 if $reaped != $pid;
+    exit(($? & 127) ? 128 + ($? & 127) : ($? >> 8));
   ' "$warmup_timeout" mise tasks ls >/dev/null 2>&1) || warm_status=$?
 else
+  rm -f "$pending_file"
   printf 'No timeout utility available; skipping remote task cache warm-up\n' >&2
   emit_result "false"
   exit 0
 fi
 
 if [ "$warm_status" -ne 0 ]; then
-  discard_warmup_entries
+  discard_warmup_entries "$pending_file"
+  rm -f "$pending_file"
   if [ "$warm_status" -eq 124 ]; then
     printf 'Remote task cache warm-up timed out; skipping cache save\n' >&2
   else
@@ -237,8 +297,11 @@ if [ "$warm_status" -ne 0 ]; then
 fi
 
 if all_includes_cached; then
+  rm -f "$pending_file"
   emit_result "true"
 else
+  discard_warmup_entries "$pending_file"
+  rm -f "$pending_file"
   printf 'Remote task catalogs remain incomplete after warm-up; skipping cache save\n' >&2
   emit_result "false"
 fi
