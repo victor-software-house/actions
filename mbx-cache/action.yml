@@ -23,26 +23,38 @@ inputs:
       since mbx cannot renew them
     required: true
   generation:
-    description: The cache generation; change it to start an empty namespace
-    default: v1
+    description: >-
+      Optional cache generation appended after the repository id; omit to use
+      the repository's default namespace, or set one to start an empty namespace
+    default: ""
   version:
     description: >-
       The release of victor-software-house/mr-boxington that
-      mr-boxington-action installs, which stores blobs zstd-compressed and
-      skips writes of objects the bucket already holds; an upstream mbx
-      version names no release there
-    default: "2.2.1-vsh.1"
+      mr-boxington-action installs, which defaults S3 blobs to zstd on
+      canonical layout v1 and probes with HEAD before create-only writes; an
+      upstream mbx version names no release there
+    default: "2.6.1-vsh.1"
 
 runs:
   using: composite
   steps:
     - id: credentials
-      uses: victor-software-house/actions/r2-credentials@3dea88529fb29c74e3b315e7768d09dd29d4383a # main, 2026-12-18
+      uses: victor-software-house/actions/r2-credentials@8457acafdd20e6af6876bb9272ee5247c55a8248 # main, 2026-12-29
       with:
         endpoint: ${{ inputs.endpoint }}
         key: ${{ inputs.key }}
         ttl-minutes: ${{ inputs.ttl-minutes }}
         generation: ${{ inputs.generation }}
+    # Raise mbx's remote prefetch download budget (gc.max_size / 2) above the
+    # 5 GiB small-disk floor on GitHub-hosted runners so large workspaces do
+    # not abort prefetching mid-build. Leave self-hosted runners and explicit
+    # caller values untouched.
+    - name: Set default mbx store budget
+      shell: bash
+      run: |
+        if [ -z "${MBX_GC_MAX_SIZE:-}" ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then
+          echo "MBX_GC_MAX_SIZE=16GiB" >> "$GITHUB_ENV"
+        fi
     # mbx reads the remote cache from the variables the credentials step
     # exported. A job that got none builds with mbx's local store only, and
     # empty-volume-fallback stays off so a local fallback never writes to the

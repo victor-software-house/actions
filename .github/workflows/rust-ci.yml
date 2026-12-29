@@ -448,11 +448,12 @@ jobs:
         if: needs.changes.outputs.scope != 'docs' && (!inputs.cache-volume || matrix.task.runner)
         continue-on-error: true
         timeout-minutes: 3
-        uses: victor-software-house/actions/mbx-cache@f93e5547be8403e9cc8f07c63fa6277cdd893909 # main, 2026-12-18
+        uses: victor-software-house/actions/mbx-cache@7c6423ab45defc92f3201d2f8c55382791aed91f # main, 2026-12-29
         with:
           endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
           key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
           ttl-minutes: 120
+          version: 2.6.1-vsh.1
       # On a cache volume mbx's store is already in place: the local backend
       # sets mbx up and, on an empty volume, seeds portable objects once from
       # the GitHub Actions cache via empty-volume-fallback.
@@ -465,7 +466,7 @@ jobs:
           working-directory: ${{ inputs.working-directory }}
           backend: local
           mbx-repository: victor-software-house/mr-boxington
-          version: 2.2.1-vsh.1
+          version: 2.6.1-vsh.1
           summary: off
           savings: off
       # A pull request runs only the tests its diff can reach; a merge queue
@@ -586,7 +587,8 @@ jobs:
           if [ "$JOB_STATUS" = success ]; then
             # After a toolchain bump, cached results for a compiler version
             # unused for 14 days leave the volume (mbx 1.28.0 gc.rustc_max_age).
-            MBX_GC_RUSTC_MAX_AGE=14d MBX_GC_MAX_TOTAL_SIZE="$((SIZE_GB / 3))GiB" mbx gc
+            store_limit="$((SIZE_GB / 3))GiB"
+            MBX_GC_RUSTC_MAX_AGE=14d MBX_GC_MAX_SIZE="$store_limit" MBX_GC_MAX_TOTAL_SIZE="$store_limit" mbx gc
           else
             echo "An earlier step failed, so mbx's store is left as it is."
           fi
@@ -741,11 +743,12 @@ jobs:
         if: ${{ !inputs.cache-volume }}
         continue-on-error: true
         timeout-minutes: 3
-        uses: victor-software-house/actions/mbx-cache@f93e5547be8403e9cc8f07c63fa6277cdd893909 # main, 2026-12-18
+        uses: victor-software-house/actions/mbx-cache@7c6423ab45defc92f3201d2f8c55382791aed91f # main, 2026-12-29
         with:
           endpoint: ${{ secrets.RELEASE_MIRROR_URL }}
           key: ${{ secrets.RELEASE_MIRROR_CI_KEY }}
           ttl-minutes: 120
+          version: 2.6.1-vsh.1
       - &publish-mbx-volume
         name: Cache builds with mbx on the volume
         if: inputs.cache-volume
@@ -757,7 +760,7 @@ jobs:
           backend: local
           empty-volume-fallback: false
           mbx-repository: victor-software-house/mr-boxington
-          version: 2.2.1-vsh.1
+          version: 2.6.1-vsh.1
           summary: off
           savings: off
       # Compares the public API with the last release on crates.io.
