@@ -123,7 +123,7 @@ jobs:
           permission-contents: read
 
       - name: Install tools
-        uses: victor-software-house/actions/mise@f008c99bb650c2cb3d3ff069197010e9be0bf5d5 # main, 2026-12-30
+        uses: victor-software-house/actions/mise@658e40a0b057624260988e8fdb9410a0cd35118e # main, 2026-12-30
         with:
           version: ${{ inputs.mise-version }}
           working_directory: renovate
@@ -232,7 +232,7 @@ jobs:
           permission-packages: ${{ inputs.packages-read && 'read' || '' }}
 
       - name: Install tools
-        uses: victor-software-house/actions/mise@f008c99bb650c2cb3d3ff069197010e9be0bf5d5 # main, 2026-12-30
+        uses: victor-software-house/actions/mise@658e40a0b057624260988e8fdb9410a0cd35118e # main, 2026-12-30
         with:
           version: ${{ inputs.mise-version }}
           working_directory: renovate
