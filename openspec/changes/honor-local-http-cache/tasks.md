@@ -32,8 +32,9 @@
   Cover all 3-gate local-cache, empty/`{}` quiet fallback, invalid JSON, unreachable `/healthz`, degraded `edge-relay` `/healthz`, IPv6-loopback, opt-out, and `EDGE_RELAY_ACTIVE` interaction cases.
   Verify with `mise run test:mise` and `mise run check:swift-linux`.
   2026-12-30 UTC: Passed all 27 cases in [`mise/tests/route-mirror.sh`][mise-test-mirror] (sh + pwsh 7.7.1), [`mise/tests/hydrate-remote-tasks.sh`][mise-test-hydrate], and all 15 cases in [`.mise-tasks/check/swift-linux.sh`][swift-test].
-- [ ] 4.2 Bump internal workflow pins in `.github/workflows/` after the implementation commit, then bump `.github/workflows/template.yml` in the follow-up commit so `mise run check:internal-pins` and `mise run verify` pass cleanly.
+- [x] 4.2 Bump internal workflow pins in `.github/workflows/` after the implementation commit, then bump `.github/workflows/template.yml` in the follow-up commit so `mise run check:internal-pins` and `mise run verify` pass cleanly.
   Verify with `mise run verify` and PR CI.
+  2026-12-30 UTC: Bumped `mise` pins to `f008c99bb650c2cb3d3ff069197010e9be0bf5d5` and `template-check.yml` to `739c51a9ae883edc7fb062dad1f6fe5b5a708a36`; verified with `mise run verify`.
 
 [mise-action]: ../../../mise/action.yml
 [mise-check-ps1]: ../../../mise/check-relay.ps1
