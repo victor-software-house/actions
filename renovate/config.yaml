@@ -162,6 +162,15 @@ packageRules:
       - forkctl
       - front-matter
       - herdr-sdk
+      - kyu
+      - kyu-cli
+      - kyu-config
+      - kyu-emit
+      - kyu-extract
+      - kyu-go
+      - kyu-ir
+      - kyu-macros
+      - kyu-pure
       - langdex
       - lanpad
       - lanpad-protocol
@@ -199,6 +208,12 @@ packageRules:
       - shrub-parser
       - shrub-process
       - shrub-shell
+      - soro
+      - soro-core
+      - soro-daemon
+      - soro-forge
+      - soro-git
+      - soro-sdk
       - unixd
       - unixd-cache
       - unixd-mcp
