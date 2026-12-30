@@ -181,20 +181,32 @@ function Test-HttpHealthz {
         if ($CaCertPath -and (Test-Path -LiteralPath $CaCertPath -PathType Leaf)) {
             $customRoots = [System.Security.Cryptography.X509Certificates.X509Certificate2Collection]::new()
             $customRoots.ImportFromPemFile($CaCertPath)
-            $handler.ServerCertificateCustomValidationCallback = {
-                param($req, $cert, $chain, $errors)
-                if ($errors -eq [System.Net.Security.SslPolicyErrors]::None) { return $true }
-                if (-not $cert) { return $false }
-                $verifyChain = [System.Security.Cryptography.X509Certificates.X509Chain]::new()
-                try {
-                    $verifyChain.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
-                    $verifyChain.ChainPolicy.TrustMode = [System.Security.Cryptography.X509Certificates.X509ChainTrustMode]::CustomRootTrust
-                    $verifyChain.ChainPolicy.CustomTrustStore.AddRange($customRoots)
-                    return $verifyChain.Build([System.Security.Cryptography.X509Certificates.X509Certificate2]::new($cert))
-                } finally {
-                    $verifyChain.Dispose()
-                }
-            }.GetNewClosure()
+            # SocketsHttpHandler invokes the TLS callback on a .NET thread-pool
+            # thread with no PowerShell runspace, so compile the validator in C#.
+            if (-not ('VshMirrorCaValidator' -as [type])) {
+                Add-Type -TypeDefinition @'
+using System;
+using System.Net.Http;
+using System.Net.Security;
+using System.Security.Cryptography.X509Certificates;
+
+public static class VshMirrorCaValidator {
+    public static Func<HttpRequestMessage, X509Certificate2, X509Chain, SslPolicyErrors, bool> Create(X509Certificate2Collection roots) {
+        return (req, cert, chain, errors) => {
+            if (errors == SslPolicyErrors.None) return true;
+            if (cert == null || (errors & ~SslPolicyErrors.RemoteCertificateChainErrors) != 0) return false;
+            using (var verify = new X509Chain()) {
+                verify.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+                verify.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+                verify.ChainPolicy.CustomTrustStore.AddRange(roots);
+                return verify.Build(cert);
+            }
+        };
+    }
+}
+'@
+            }
+            $handler.ServerCertificateCustomValidationCallback = [VshMirrorCaValidator]::Create($customRoots)
         }
         $httpClient = [System.Net.Http.HttpClient]::new($handler)
         try {

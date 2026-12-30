@@ -45,7 +45,11 @@ function Resolve-NodeExtraCaCerts {
 }
 
 function Export-StartedRelay {
+    param([string]$RelayHostsCsv)
     Append-EnvLine 'EDGE_RELAY_ACTIVE=1'
+    if ($RelayHostsCsv) {
+        Append-EnvLine "EDGE_RELAY_HOSTS=$RelayHostsCsv"
+    }
     $relayCa = if ($env:RELAY_CA_CERT) { $env:RELAY_CA_CERT } else { '' }
     $nodeCa = Resolve-NodeExtraCaCerts -CaCert $relayCa
     if ($nodeCa) {
@@ -68,22 +72,16 @@ $routeMode = 'fallback'
 $fallbackReason = 'relay_failed'
 
 if ($env:RELAY_OUTCOME -eq 'success') {
-    $startedCa = Export-StartedRelay
+    $startedCa = Export-StartedRelay -RelayHostsCsv $relayHosts
     if (-not (Test-RelayHostsServe -HostName $mirror.Host -HostsCsv $relayHosts)) {
-        if ($relayHosts) {
-            Append-EnvLine "EDGE_RELAY_HOSTS=$relayHosts"
-        }
         $fallbackReason = 'host_mismatch'
     } else {
         $healthzUrl = if ($env:MIRROR_HEALTHZ_URL) { $env:MIRROR_HEALTHZ_URL } else { "$($mirror.Issuer)/healthz" }
         if (Test-HttpHealthz -Method HEAD -Url $healthzUrl -TimeoutSeconds 2 -CaCertPath $startedCa) {
-            if ($relayHosts) {
-                Append-EnvLine "EDGE_RELAY_HOSTS=$relayHosts"
-            }
             $routeMode = 'edge_relay'
         } else {
-            # Withhold EDGE_RELAY_HOSTS and flag the unhealthy mirror so later
-            # steps in the same job neither rebind port 443 nor route through it.
+            # Keep EDGE_RELAY_HOSTS exported for other consumers (such as r2-credentials);
+            # EDGE_RELAY_MIRROR_UNHEALTHY=1 keeps downloads off the mirror.
             Append-EnvLine 'EDGE_RELAY_MIRROR_UNHEALTHY=1'
             $fallbackReason = 'healthz_failed'
         }

@@ -746,9 +746,9 @@ for bad_url in \
   }
 done
 
-# 26. Failed HEAD /healthz exports EDGE_RELAY_ACTIVE=1 and EDGE_RELAY_MIRROR_UNHEALTHY=1.
-#     It withholds EDGE_RELAY_HOSTS and falls back to Astral.
-#     A second actions/mise step in the same job also stays on Astral without restarting relay.
+# 26. Failed HEAD /healthz exports EDGE_RELAY_ACTIVE=1, EDGE_RELAY_HOSTS, and EDGE_RELAY_MIRROR_UNHEALTHY=1.
+#     Other consumers like r2-credentials still see EDGE_RELAY_HOSTS, while downloads fall back to Astral.
+#     A second actions/mise step in the same job stays on Astral without restarting relay.
 for fail_hz in "$bad_healthz" "$dead_healthz"; do
   env_file="$tmp/env26"
   : >"$env_file"
@@ -770,8 +770,8 @@ for fail_hz in "$bad_healthz" "$dead_healthz"; do
   [ "$(env_val "$env_file" EDGE_RELAY_MIRROR_UNHEALTHY)" = "1" ] || {
     echo "FAIL case 26b EDGE_RELAY_MIRROR_UNHEALTHY for $fail_hz" >&2; exit 1
   }
-  [ -z "$(env_val "$env_file" EDGE_RELAY_HOSTS)" ] || {
-    echo "FAIL case 26c EDGE_RELAY_HOSTS must be withheld for $fail_hz" >&2; exit 1
+  [ "$(env_val "$env_file" EDGE_RELAY_HOSTS)" = "releases.vsh.dev,nix-cache.vsh.dev" ] || {
+    echo "FAIL case 26c EDGE_RELAY_HOSTS must stay exported for $fail_hz" >&2; exit 1
   }
   [ "$(env_val "$env_file" MISE_URL_REPLACEMENTS)" = "$expected_fallback" ] || {
     echo "FAIL case 26d fallback for $fail_hz" >&2; exit 1
@@ -780,13 +780,14 @@ for fail_hz in "$bad_healthz" "$dead_healthz"; do
     echo "FAIL case 26e warning for $fail_hz" >&2; exit 1
   }
 
-  # Step 2 in the same job inherits Step 1's GITHUB_ENV: check-relay must NOT
-  # start a second daemon, and route-mirror must stay on Astral fallback.
+  # Step 2 in the same job inherits Step 1's GITHUB_ENV.
+  # It must not start a second daemon and must stay on Astral fallback even with EDGE_RELAY_HOSTS set.
   out2="$tmp/out26-step2"
   : >"$out2"
   env -i PATH="$base_path" \
     GITHUB_OUTPUT="$out2" \
     EDGE_RELAY_ACTIVE="1" \
+    EDGE_RELAY_HOSTS="releases.vsh.dev,nix-cache.vsh.dev" \
     EDGE_RELAY_MIRROR_UNHEALTHY="1" \
     MIRROR_URL="https://releases.vsh.dev" \
     ACTIONS_ID_TOKEN_REQUEST_URL="https://token.example/oidc" \
@@ -794,15 +795,13 @@ for fail_hz in "$bad_healthz" "$dead_healthz"; do
   [ "$(out_val "$out2" start)" = "false" ] || {
     echo "FAIL case 26f step2 start for $fail_hz" >&2; exit 1
   }
-  [ "$(out_val "$out2" host-served)" = "false" ] || {
-    echo "FAIL case 26g step2 host-served for $fail_hz" >&2; exit 1
-  }
 
   env_file2="$tmp/env26-step2"
   : >"$env_file2"
   msg2=$(env -i PATH="$base_path" \
     GITHUB_ENV="$env_file2" \
     EDGE_RELAY_ACTIVE="1" \
+    EDGE_RELAY_HOSTS="releases.vsh.dev,nix-cache.vsh.dev" \
     EDGE_RELAY_MIRROR_UNHEALTHY="1" \
     MIRROR_URL="https://releases.vsh.dev" \
     MIRROR_ISSUER="https://releases.vsh.dev" \
@@ -930,8 +929,8 @@ if command -v pwsh >/dev/null 2>&1 && pwsh --version >/dev/null 2>&1; then
   [ "$(env_val "$env_file" EDGE_RELAY_MIRROR_UNHEALTHY)" = "1" ] || {
     echo "FAIL case 27d pwsh degraded EDGE_RELAY_MIRROR_UNHEALTHY" >&2; exit 1
   }
-  [ -z "$(env_val "$env_file" EDGE_RELAY_HOSTS)" ] || {
-    echo "FAIL case 27d pwsh degraded EDGE_RELAY_HOSTS must be withheld" >&2; exit 1
+  [ "$(env_val "$env_file" EDGE_RELAY_HOSTS)" = "releases.vsh.dev,nix-cache.vsh.dev" ] || {
+    echo "FAIL case 27d pwsh degraded EDGE_RELAY_HOSTS" >&2; exit 1
   }
   [ "$(env_val "$env_file" MISE_URL_REPLACEMENTS)" = "$expected_fallback" ] || {
     echo "FAIL case 27d pwsh degraded fallback" >&2; exit 1
@@ -947,6 +946,7 @@ if command -v pwsh >/dev/null 2>&1 && pwsh --version >/dev/null 2>&1; then
     HOME="$HOME" \
     GITHUB_ENV="$env_file2" \
     EDGE_RELAY_ACTIVE="1" \
+    EDGE_RELAY_HOSTS="releases.vsh.dev,nix-cache.vsh.dev" \
     EDGE_RELAY_MIRROR_UNHEALTHY="1" \
     MIRROR_URL="https://releases.vsh.dev" \
     MIRROR_ISSUER="https://releases.vsh.dev" \
@@ -959,6 +959,103 @@ if command -v pwsh >/dev/null 2>&1 && pwsh --version >/dev/null 2>&1; then
   printf '%s' "$msg2" | grep -q '::warning::Release mirror health check' || {
     echo "FAIL case 27e pwsh step2 warning" >&2; exit 1
   }
+
+  # 27f. HTTPS custom CA validation in pwsh proves the C# callback runs on thread-pool threads.
+  if command -v openssl >/dev/null 2>&1; then
+    tls_ca_key="$tmp/tls-ca.key"
+    tls_ca_crt="$tmp/tls-ca.crt"
+    tls_other_key="$tmp/tls-other.key"
+    tls_other_crt="$tmp/tls-other.crt"
+    tls_srv_key="$tmp/tls-srv.key"
+    tls_srv_csr="$tmp/tls-srv.csr"
+    tls_srv_crt="$tmp/tls-srv.crt"
+    tls_ext="$tmp/tls-ext.cnf"
+    printf 'subjectAltName=IP:127.0.0.1,DNS:localhost\n' >"$tls_ext"
+    openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=VshTestCA" \
+      -keyout "$tls_ca_key" -out "$tls_ca_crt" 2>/dev/null
+    openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=VshOtherCA" \
+      -keyout "$tls_other_key" -out "$tls_other_crt" 2>/dev/null
+    openssl req -newkey rsa:2048 -nodes -subj "/CN=127.0.0.1" \
+      -keyout "$tls_srv_key" -out "$tls_srv_csr" 2>/dev/null
+    openssl x509 -req -in "$tls_srv_csr" -CA "$tls_ca_crt" -CAkey "$tls_ca_key" -CAcreateserial \
+      -days 1 -extfile "$tls_ext" -out "$tls_srv_crt" 2>/dev/null
+
+    tls_port_file="$tmp/tls-port"
+    python3 - "$tls_srv_crt" "$tls_srv_key" "$tls_port_file" <<'PY' &
+import http.server
+import ssl
+import sys
+from pathlib import Path
+
+crt, key, port_file = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+    def do_HEAD(self):
+        self.send_response(200)
+        self.end_headers()
+
+httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+ctx.load_cert_chain(certfile=crt, keyfile=key)
+httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)
+port_file.write_text(str(httpd.server_address[1]), encoding="utf-8")
+httpd.serve_forever()
+PY
+    tls_pid=$!
+    tls_tries=0
+    while [ ! -s "$tls_port_file" ]; do
+      tls_tries=$((tls_tries + 1))
+      [ "$tls_tries" -lt 50 ] || {
+        kill "$tls_pid" 2>/dev/null || true
+        echo "FAIL case 27f tls server bind" >&2; exit 1
+      }
+      sleep 0.1
+    done
+    tls_url="https://127.0.0.1:$(cat "$tls_port_file")/healthz"
+
+    # Trusted CA passes HEAD /healthz and routes to mirror.
+    env_file="$tmp/ps-env-tls-ok"
+    : >"$env_file"
+    env -i PATH="$(dirname "$pwsh_bin"):$base_path" \
+      HOME="$HOME" \
+      GITHUB_ENV="$env_file" \
+      MIRROR_URL="https://releases.vsh.dev" \
+      MIRROR_ISSUER="https://releases.vsh.dev" \
+      MIRROR_HOST="releases.vsh.dev" \
+      RELAY_HOSTS_CSV="releases.vsh.dev,nix-cache.vsh.dev" \
+      RELAY_OUTCOME="success" \
+      RELAY_CA_CERT="$tls_ca_crt" \
+      MIRROR_HEALTHZ_URL="$tls_url" \
+      "$pwsh_bin" -NoProfile -File "$route_ps1" >/dev/null
+    if [ "$(env_val "$env_file" MISE_URL_REPLACEMENTS)" != "$expected_repl" ]; then
+      kill "$tls_pid" 2>/dev/null || true
+      echo "FAIL case 27f pwsh HTTPS trusted CA must route to mirror" >&2; exit 1
+    fi
+
+    # Untrusted CA fails HEAD /healthz and falls back to Astral.
+    env_file="$tmp/ps-env-tls-bad"
+    : >"$env_file"
+    env -i PATH="$(dirname "$pwsh_bin"):$base_path" \
+      HOME="$HOME" \
+      GITHUB_ENV="$env_file" \
+      MIRROR_URL="https://releases.vsh.dev" \
+      MIRROR_ISSUER="https://releases.vsh.dev" \
+      MIRROR_HOST="releases.vsh.dev" \
+      RELAY_HOSTS_CSV="releases.vsh.dev,nix-cache.vsh.dev" \
+      RELAY_OUTCOME="success" \
+      RELAY_CA_CERT="$tls_other_crt" \
+      MIRROR_HEALTHZ_URL="$tls_url" \
+      "$pwsh_bin" -NoProfile -File "$route_ps1" >/dev/null
+    if [ "$(env_val "$env_file" MISE_URL_REPLACEMENTS)" != "$expected_fallback" ]; then
+      kill "$tls_pid" 2>/dev/null || true
+      echo "FAIL case 27f pwsh HTTPS untrusted CA must fall back" >&2; exit 1
+    fi
+
+    kill "$tls_pid" 2>/dev/null || true
+    wait "$tls_pid" 2>/dev/null || true
+  fi
 fi
 
 echo "✔ mise/check-relay & route-mirror: all 27 cases passed"

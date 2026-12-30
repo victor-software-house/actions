@@ -62,9 +62,13 @@ merge_ca_bundle() {
 }
 
 export_started_relay() {
+  relay_hosts_arg="$1"
   STARTED_CA_CERT=$(resolve_ca_cert)
   node_ca=$(merge_ca_bundle "$STARTED_CA_CERT")
   append_env "EDGE_RELAY_ACTIVE=1"
+  if [ -n "$relay_hosts_arg" ]; then
+    append_env "EDGE_RELAY_HOSTS=$relay_hosts_arg"
+  fi
   if [ -n "$node_ca" ]; then
     append_env "NODE_EXTRA_CA_CERTS=$node_ca"
   else
@@ -89,22 +93,16 @@ fallback_reason="relay_failed"
 STARTED_CA_CERT=""
 
 if [ "${RELAY_OUTCOME:-}" = "success" ]; then
-  export_started_relay
+  export_started_relay "$relay_hosts"
   if ! relay_hosts_serve "$MIRROR_HOST" "$relay_hosts"; then
-    if [ -n "$relay_hosts" ]; then
-      append_env "EDGE_RELAY_HOSTS=$relay_hosts"
-    fi
     fallback_reason="host_mismatch"
   else
     healthz_url="${MIRROR_HEALTHZ_URL:-${MIRROR_ISSUER}/healthz}"
     if probe_http_healthz HEAD "$healthz_url" 2 "$STARTED_CA_CERT"; then
-      if [ -n "$relay_hosts" ]; then
-        append_env "EDGE_RELAY_HOSTS=$relay_hosts"
-      fi
       route_mode="edge_relay"
     else
-      # Withhold EDGE_RELAY_HOSTS and flag the unhealthy mirror so later steps
-      # in the same job neither rebind port 443 nor route through it.
+      # Keep EDGE_RELAY_HOSTS exported for other consumers (such as r2-credentials);
+      # EDGE_RELAY_MIRROR_UNHEALTHY=1 keeps mise and swift-linux off the mirror.
       append_env "EDGE_RELAY_MIRROR_UNHEALTHY=1"
       fallback_reason="healthz_failed"
     fi
