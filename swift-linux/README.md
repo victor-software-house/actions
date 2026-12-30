@@ -34,7 +34,9 @@ Passing `all` expands to all 9 components.
 ## Behavior
 
 - Non-Linux runners exit 0 immediately with `source=skipped`.
-- On Linux, the action starts `victor-software-house/edge-relay` for `mirror-url` (`https://releases.vsh.dev` by default) when `mirror-url` is non-empty, `ACTIONS_ID_TOKEN_REQUEST_URL` is set, and `EDGE_RELAY_ACTIVE` is not `1`.
+- On Linux, when `mirror-url` is non-empty, `check-relay.sh` evaluates three local HTTP cache gates (`VSH_LOCAL_HTTP_CACHE` loopback URL, valid runner `MISE_URL_REPLACEMENTS` targeting `<base>/`, and `GET <base>/healthz` HTTP `2xx`).
+  When all three pass with a `"https://github.com/"` mapping, the action skips `edge-relay` and downloads modular `.tar.zst` archives directly from that mapped target while keeping `.sha256sums` anchored at GitHub.
+- Otherwise, the action starts `victor-software-house/edge-relay` for `mirror-url` (`https://releases.vsh.dev` by default) when `mirror-url` is non-empty, `ACTIONS_ID_TOKEN_REQUEST_URL` is set, and `EDGE_RELAY_ACTIVE` is not `1`.
   It then exports `EDGE_RELAY_ACTIVE=1`, `EDGE_RELAY_HOSTS`, and a runner-readable `NODE_EXTRA_CA_CERTS` path (merging any existing readable PEM file into a bundle).
   When `EDGE_RELAY_ACTIVE` is `1` for a different host, it warns and downloads from GitHub.
 - Empty `version` reads the active `mise` configuration (`MISE_ENV`, `mise.linux.toml`, `mise.toml`, `.config/mise/conf.d/*.toml`) using the same precedence and `os = ["linux"]` rules as `actions/mise`.

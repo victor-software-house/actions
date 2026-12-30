@@ -42,7 +42,7 @@ jobs:
   # It installs its tools through the release mirror over edge-relay mTLS.
   template:
     if: ${{ !github.event.pull_request.draft }}
-    uses: victor-software-house/actions/.github/workflows/template-check.yml@55d597abfb6980e52ed3bb45b34042fa87836dee # main, 2026-12-29
+    uses: victor-software-house/actions/.github/workflows/template-check.yml@d719fd97fbd1b44f64ebab3cb95163b5086cdfc0 # main, 2026-12-30
     permissions:
       contents: read
       # The mise action uses OIDC to mint an edge-relay mTLS certificate.

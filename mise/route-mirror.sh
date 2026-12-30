@@ -1,7 +1,26 @@
 #!/bin/sh
-# Exports edge-relay environment variables when the relay started in this step,
-# then writes MISE_URL_REPLACEMENTS to GITHUB_ENV.
+# Finalizes download routing for actions/mise after check-relay.sh and optional
+# edge-relay startup:
+# - local_cache: 0ms no-op; leaves runner MISE_URL_REPLACEMENTS and EDGE_RELAY_ACTIVE untouched.
+# - opt_out / invalid: writes Astral fallback to GITHUB_ENV (overrides runner/system config).
+# - edge_relay: exports relay env on fresh start, probes HEAD <issuer>/healthz once,
+#   and routes through the mirror or falls back to Astral on failure.
 set -eu
+
+# Fast path: check-relay.sh already validated all three local-cache gates.
+if [ "${RELAY_MODE:-}" = "local_cache" ]; then
+  printf 'Downloads go through %s via local HTTP cache\n' "${LOCAL_CACHE_BASE:-runner local HTTP cache}"
+  exit 0
+fi
+
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+# shellcheck source=mise/mirror-lib.sh
+. "$script_dir/mirror-lib.sh"
+
+append_env() {
+  [ -n "${GITHUB_ENV:-}" ] || return 0
+  printf '%s\n' "$1" >>"$GITHUB_ENV"
+}
 
 resolve_ca_cert() {
   relay_ca="${RELAY_CA_CERT:-}"
@@ -42,94 +61,84 @@ merge_ca_bundle() {
   printf '%s' "$ca_path"
 }
 
-mirror="${MIRROR_ISSUER:-}"
-mirror="${mirror%/}"
-host=""
-case "$mirror" in
-  "" | *[!A-Za-z0-9._~:/-]*) mirror="" ;;
-  https://*)
-    rest="${mirror#https://}"
-    authority="${rest%%/*}"
-    path=""
-    case "$rest" in
-      */*) path="/${rest#*/}" ;;
-    esac
-    case "$authority" in
-      *:443) host="${authority%:443}" ;;
-      *:*) host="" ;;
-      *) host="$authority" ;;
-    esac
-    host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
-    case "$host" in
-      "" | *[!a-z0-9.-]*)
-        mirror=""
-        host=""
-        ;;
-      *) mirror="https://${host}${path}" ;;
-    esac
-    ;;
-  *) mirror="" ;;
-esac
-
-relay_hosts="${RELAY_HOSTS_CSV:-$host}"
-relay_hosts=$(printf '%s' "$relay_hosts" | tr '[:upper:]' '[:lower:]')
-
-relay_serves_host=0
-host_mismatch=0
-if [ "${RELAY_OUTCOME:-}" = "success" ]; then
-  ca_cert=$(resolve_ca_cert)
-  node_ca=$(merge_ca_bundle "$ca_cert")
-  if [ -n "${GITHUB_ENV:-}" ]; then
-    {
-      echo "EDGE_RELAY_ACTIVE=1"
-      if [ -n "$relay_hosts" ]; then
-        printf 'EDGE_RELAY_HOSTS=%s\n' "$relay_hosts"
-      fi
-      if [ -n "$node_ca" ]; then
-        printf 'NODE_EXTRA_CA_CERTS=%s\n' "$node_ca"
-      fi
-    } >>"$GITHUB_ENV"
+export_started_relay() {
+  relay_hosts_arg="$1"
+  STARTED_CA_CERT=$(resolve_ca_cert)
+  node_ca=$(merge_ca_bundle "$STARTED_CA_CERT")
+  append_env "EDGE_RELAY_ACTIVE=1"
+  if [ -n "$relay_hosts_arg" ]; then
+    append_env "EDGE_RELAY_HOSTS=$relay_hosts_arg"
   fi
-  if [ -z "$node_ca" ]; then
+  if [ -n "$node_ca" ]; then
+    append_env "NODE_EXTRA_CA_CERTS=$node_ca"
+  else
     echo "::warning::Could not export a readable edge-relay CA certificate for NODE_EXTRA_CA_CERTS"
   fi
-  if [ -n "$host" ]; then
-    case ",$relay_hosts," in
-      *",${host},"*) relay_serves_host=1 ;;
-      *) host_mismatch=1 ;;
-    esac
-  fi
-elif [ "${EDGE_RELAY_ACTIVE:-}" = "1" ] && [ -n "$host" ]; then
-  active_hosts=$(printf '%s' "${EDGE_RELAY_HOSTS:-}" | tr '[:upper:]' '[:lower:]')
-  case ",$active_hosts," in
-    *",${host},"*) relay_serves_host=1 ;;
-    *) host_mismatch=1 ;;
-  esac
-fi
+}
 
-if [ -z "$mirror" ]; then
+normalize_mirror_url "${MIRROR_ISSUER:-}" require_https
+
+if [ "${RELAY_MODE:-}" = "opt_out" ] || [ "$MIRROR_STATE" != "valid" ]; then
   if [ -z "${MIRROR_URL:-}" ]; then
     echo "::notice::No mirror-url, so mise downloads from GitHub"
   fi
-  if [ -n "${GITHUB_ENV:-}" ]; then
-    echo 'MISE_URL_REPLACEMENTS={"https://github.com/astral-sh/": "https://releases.astral.sh/github/"}' >>"$GITHUB_ENV"
-  fi
-elif [ "$relay_serves_host" = "1" ]; then
-  target="${mirror}/"
-  echo "Downloads go through $mirror via edge-relay mTLS"
-  if [ -n "${GITHUB_ENV:-}" ]; then
-    # The second rule sends this organization's GHCR package reads to the mirror.
-    printf 'MISE_URL_REPLACEMENTS={"https://github.com/": "%s", "regex:^https://ghcr\\\\.io/(token\\\\?.*scope=repository%%3Avictor-software-house%%2F.*|v2/victor-software-house/.*)%s": "%s%s1"}\n' "$target" '$' "$target" '$' >>"$GITHUB_ENV"
-  fi
-else
-  if [ "$host_mismatch" = "1" ]; then
-    echo "::warning::edge-relay is active for ${EDGE_RELAY_HOSTS:-unknown hosts}, not $host; mise downloads from GitHub"
-  elif [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
-    echo "::notice::This job has no OIDC token, so mise downloads from GitHub; grant id-token: write to download through the release mirror"
-  else
-    echo "::warning::Could not start edge-relay for $mirror; mise downloads from GitHub"
-  fi
-  if [ -n "${GITHUB_ENV:-}" ]; then
-    echo 'MISE_URL_REPLACEMENTS={"https://github.com/astral-sh/": "https://releases.astral.sh/github/"}' >>"$GITHUB_ENV"
-  fi
+  append_env "MISE_URL_REPLACEMENTS=$(format_mise_url_replacements fallback)"
+  exit 0
 fi
+
+to_lower_ascii "${RELAY_HOSTS_CSV:-$MIRROR_HOST}"
+relay_hosts="$_LOWER"
+route_mode="fallback"
+fallback_reason="relay_failed"
+STARTED_CA_CERT=""
+
+if [ "${RELAY_OUTCOME:-}" = "success" ]; then
+  export_started_relay "$relay_hosts"
+  if ! relay_hosts_serve "$MIRROR_HOST" "$relay_hosts"; then
+    fallback_reason="host_mismatch"
+  else
+    healthz_url="${MIRROR_HEALTHZ_URL:-${MIRROR_ISSUER}/healthz}"
+    if probe_http_healthz HEAD "$healthz_url" 2 "$STARTED_CA_CERT"; then
+      route_mode="edge_relay"
+    else
+      # Keep EDGE_RELAY_HOSTS exported for other consumers (such as r2-credentials);
+      # EDGE_RELAY_MIRROR_UNHEALTHY=1 keeps mise and swift-linux off the mirror.
+      append_env "EDGE_RELAY_MIRROR_UNHEALTHY=1"
+      fallback_reason="healthz_failed"
+    fi
+  fi
+elif [ "${EDGE_RELAY_ACTIVE:-}" = "1" ]; then
+  if [ "${EDGE_RELAY_MIRROR_UNHEALTHY:-}" = "1" ]; then
+    fallback_reason="healthz_failed"
+  elif relay_hosts_serve "$MIRROR_HOST" "${EDGE_RELAY_HOSTS:-}"; then
+    route_mode="edge_relay"
+  else
+    fallback_reason="host_mismatch"
+  fi
+elif [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+  fallback_reason="no_oidc"
+fi
+
+case "$route_mode" in
+  edge_relay)
+    echo "Downloads go through $MIRROR_ISSUER via edge-relay mTLS"
+    append_env "MISE_URL_REPLACEMENTS=$(format_mise_url_replacements edge_relay "$MIRROR_ISSUER")"
+    ;;
+  *)
+    case "$fallback_reason" in
+      host_mismatch)
+        echo "::warning::edge-relay is active for ${EDGE_RELAY_HOSTS:-unknown hosts}, not $MIRROR_HOST; mise downloads from GitHub"
+        ;;
+      healthz_failed)
+        echo "::warning::Release mirror health check at ${MIRROR_ISSUER}/healthz failed; mise downloads from GitHub"
+        ;;
+      no_oidc)
+        echo "::notice::This job has no OIDC token, so mise downloads from GitHub; grant id-token: write to download through the release mirror"
+        ;;
+      *)
+        echo "::warning::Could not start edge-relay for $MIRROR_ISSUER; mise downloads from GitHub"
+        ;;
+    esac
+    append_env "MISE_URL_REPLACEMENTS=$(format_mise_url_replacements fallback)"
+    ;;
+esac

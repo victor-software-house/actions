@@ -19,9 +19,16 @@ The job mints an ephemeral mTLS client certificate through `edge-relay`, so it g
 
 ## Downloads
 
-- When `mirror-url` is non-empty, `ACTIONS_ID_TOKEN_REQUEST_URL` is set, and `EDGE_RELAY_ACTIVE` is not `1`, the action starts `victor-software-house/edge-relay` for the issuer (`https://releases.vsh.dev` by default, intercepting `releases.vsh.dev` and `nix-cache.vsh.dev`).
-- Once `edge-relay` succeeds, the action exports `EDGE_RELAY_ACTIVE=1`, `EDGE_RELAY_HOSTS`, and a runner-readable `NODE_EXTRA_CA_CERTS` path (combining into a PEM bundle if `NODE_EXTRA_CA_CERTS` already names a readable file).
-  Later actions reuse the daemon only when `EDGE_RELAY_HOSTS` includes the requested mirror host; otherwise they warn and fall back to GitHub.
+- When `mirror-url` is non-empty and the runner exports a loopback `VSH_LOCAL_HTTP_CACHE` URL (`http://127.0.0.1:<port>`, `http://localhost:<port>`, or `http://[::1]:<port>`), `check-relay` validates three gates once:
+  1. `VSH_LOCAL_HTTP_CACHE` is a valid loopback `http://` base URL.
+  2. Runner-supplied `MISE_URL_REPLACEMENTS` is a non-empty JSON object whose values all start with `<base>/`.
+  3. `GET <base>/healthz` responds HTTP `2xx` within 1 second.
+  When all three pass, the action skips `edge-relay`, exits `route-mirror` immediately with zero extra probes, and leaves both `MISE_URL_REPLACEMENTS` and `EDGE_RELAY_ACTIVE` untouched (so later steps such as `r2-credentials` can still start `edge-relay` independently when needed).
+  When `VSH_LOCAL_HTTP_CACHE` is unset or empty, the check short-circuits in pure shell with zero subprocesses.
+- Otherwise, when `mirror-url` is non-empty, `ACTIONS_ID_TOKEN_REQUEST_URL` is set, and `EDGE_RELAY_ACTIVE` is not `1`, the action starts `victor-software-house/edge-relay` for the issuer (`https://releases.vsh.dev` by default, intercepting `releases.vsh.dev` and `nix-cache.vsh.dev`).
+- Once `edge-relay` succeeds, the action exports `EDGE_RELAY_ACTIVE=1`, `EDGE_RELAY_HOSTS`, and a runner-readable `NODE_EXTRA_CA_CERTS` path (combining into a PEM bundle if `NODE_EXTRA_CA_CERTS` already names a readable file), then verifies `HEAD <issuer>/healthz` once before writing `MISE_URL_REPLACEMENTS`.
+  If the health check fails, it emits a warning and falls back to GitHub with Astral's mirror.
+  Later actions reuse the daemon without repeating the health probe when `EDGE_RELAY_HOSTS` includes the requested mirror host; otherwise they warn and fall back to GitHub.
 - With the relay active, `MISE_URL_REPLACEMENTS` routes every `github.com` release asset and this organization's GHCR package reads to plain `https://releases.vsh.dev/` with no embedded credentials.
   `mise.lock`'s checksums verify each file.
 - `edge-relay`'s post step stops the daemon, revokes the job certificate, removes the local CA, and restores the hosts file.

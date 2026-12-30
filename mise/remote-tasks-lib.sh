@@ -504,7 +504,7 @@ parse_github_mirror_from_replacements() {
   [ -n "$target" ] || return 0
   # Reject control characters / quotes / whitespace before writing to curl --config.
   case "$target" in
-    *[!A-Za-z0-9._~:/@-]*) return 0 ;;
+    *[!A-Za-z0-9._~:/@\[\]-]*) return 0 ;;
   esac
   scheme="${target%%://*}"
   case "$scheme" in

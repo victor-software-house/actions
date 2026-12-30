@@ -103,11 +103,14 @@ runs:
       shell: sh
       env:
         MIRROR_URL: ${{ inputs.mirror-url }}
+        RELAY_MODE: ${{ steps.relay-check.outputs.mode }}
+        LOCAL_CACHE_BASE: ${{ steps.relay-check.outputs.local-cache-base }}
         MIRROR_ISSUER: ${{ steps.relay-check.outputs.issuer }}
         MIRROR_HOST: ${{ steps.relay-check.outputs.host }}
         RELAY_HOSTS_CSV: ${{ steps.relay-check.outputs.hosts-csv }}
         RELAY_OUTCOME: ${{ steps.relay.outcome }}
         RELAY_CA_CERT: ${{ steps.relay.outputs.ca-cert }}
+        MIRROR_HEALTHZ_URL: ""
       run: sh "${{ github.action_path }}/route-mirror.sh"
 
     - name: Route downloads through the release mirror (Windows)
@@ -115,11 +118,14 @@ runs:
       shell: pwsh
       env:
         MIRROR_URL: ${{ inputs.mirror-url }}
+        RELAY_MODE: ${{ steps.relay-check-win.outputs.mode }}
+        LOCAL_CACHE_BASE: ${{ steps.relay-check-win.outputs.local-cache-base }}
         MIRROR_ISSUER: ${{ steps.relay-check-win.outputs.issuer }}
         MIRROR_HOST: ${{ steps.relay-check-win.outputs.host }}
         RELAY_HOSTS_CSV: ${{ steps.relay-check-win.outputs.hosts-csv }}
         RELAY_OUTCOME: ${{ steps.relay.outcome }}
         RELAY_CA_CERT: ${{ steps.relay.outputs.ca-cert }}
+        MIRROR_HEALTHZ_URL: ""
       run: '& "$env:GITHUB_ACTION_PATH/route-mirror.ps1"'
 
     - name: Resolve mise version
