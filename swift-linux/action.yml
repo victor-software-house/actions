@@ -116,6 +116,7 @@ runs:
         USE_RUNNER_SWIFT: ${{ inputs.use-runner-swift }}
         TOOLCHAIN_REPO: ${{ inputs.toolchain-repo }}
         MIRROR_URL: ${{ inputs.mirror-url }}
+        LOCAL_CACHE_GITHUB_BASE: ${{ steps.relay-check.outputs.local-cache-github-base }}
         FALLBACK_UPSTREAM: ${{ inputs.fallback-upstream }}
         INSTALL_DIR: ${{ inputs.install-dir }}
         DISABLE_MISE_SWIFT: ${{ inputs.disable-mise-swift }}

@@ -1,0 +1,19 @@
+schema: spec-driven
+
+context: |
+  This repository is public.
+  Never name local paths, machines, private repositories, or internal IP addresses in any tracked file, commit message, or pull request.
+  Every reference to a file, repository, pull request, commit, workflow run, or tool is a clickable reference-style Markdown link with one definition per target at the bottom of the file.
+  Write plain English in short sentences, one sentence per line in Markdown, with no em-dashes and no emojis.
+
+rules:
+  proposal:
+    - State the concrete failure mode and exact scope.
+  specs:
+    - Every requirement uses SHALL, stays under 500 characters, and has at least one WHEN/THEN scenario.
+    - Scenarios name concrete inputs, environment variables, files, and outputs.
+  design:
+    - Each decision names the alternative considered and why that alternative lost.
+    - Include high-level state transitions or contracts without duplicating full implementation code.
+  tasks:
+    - Each task names the command or test that proves completion.

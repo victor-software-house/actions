@@ -1,6 +1,19 @@
-# Exports edge-relay environment variables when the relay started in this step,
-# then writes MISE_URL_REPLACEMENTS to GITHUB_ENV on Windows runners.
+# Finalizes download routing for actions/mise on Windows after check-relay.ps1
+# and optional edge-relay startup:
+# - local_cache: 0ms no-op; leaves runner MISE_URL_REPLACEMENTS and EDGE_RELAY_ACTIVE untouched.
+# - opt_out / invalid: writes Astral fallback to GITHUB_ENV (overrides runner/system config).
+# - edge_relay: exports relay env on fresh start, probes HEAD <issuer>/healthz once,
+#   and routes through the mirror or falls back to Astral on failure.
 $ErrorActionPreference = 'Stop'
+
+# Fast path: check-relay.ps1 already validated all three local-cache gates.
+if ($env:RELAY_MODE -eq 'local_cache') {
+    $shownBase = if ($env:LOCAL_CACHE_BASE) { $env:LOCAL_CACHE_BASE } else { 'runner local HTTP cache' }
+    Write-Output "Downloads go through $shownBase via local HTTP cache"
+    exit 0
+}
+
+. (Join-Path $PSScriptRoot 'mirror-lib.ps1')
 
 function Append-EnvLine {
     param([string]$Line)
@@ -12,104 +25,102 @@ function Resolve-NodeExtraCaCerts {
     param([string]$CaCert)
     if (-not $CaCert) { return '' }
     $existing = $env:NODE_EXTRA_CA_CERTS
-    if ($existing -and $existing -ne $CaCert -and (Test-Path -LiteralPath $existing -PathType Leaf)) {
-        try {
-            $tempDir = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
-            $bundle = Join-Path $tempDir 'edge-relay-ca-bundle.crt'
-            $tmpBundle = "$bundle.tmp.$PID"
-            $utf8 = [Text.UTF8Encoding]::new($false)
-            $existingPem = [IO.File]::ReadAllText($existing, $utf8)
-            $relayPem = [IO.File]::ReadAllText($CaCert, $utf8)
-            [IO.File]::WriteAllText($tmpBundle, "$existingPem`n$relayPem", $utf8)
-            Move-Item -LiteralPath $tmpBundle -Destination $bundle -Force
-            return $bundle
-        } catch {
-            Write-Host "::warning::Could not merge existing NODE_EXTRA_CA_CERTS ($existing); exporting edge-relay CA alone"
-        }
+    if (-not $existing -or $existing -eq $CaCert -or -not (Test-Path -LiteralPath $existing -PathType Leaf)) {
+        return $CaCert
     }
-    return $CaCert
-}
-
-$mirror = if ($env:MIRROR_ISSUER) { $env:MIRROR_ISSUER.TrimEnd('/') } else { '' }
-$hostName = ''
-if ($mirror -and ($mirror -match '[^A-Za-z0-9._~:/-]' -or $mirror -notmatch '^https://')) {
-    $mirror = ''
-}
-
-if ($mirror) {
-    $rest = $mirror.Substring('https://'.Length)
-    $slashIdx = $rest.IndexOf('/')
-    if ($slashIdx -ge 0) {
-        $authority = $rest.Substring(0, $slashIdx)
-        $path = $rest.Substring($slashIdx)
-    } else {
-        $authority = $rest
-        $path = ''
-    }
-    if ($authority -match '^([^:]+):443$') {
-        $hostName = $Matches[1].ToLowerInvariant()
-    } elseif ($authority -match ':') {
-        $hostName = ''
-    } else {
-        $hostName = $authority.ToLowerInvariant()
-    }
-    if (-not $hostName -or $hostName -match '[^a-z0-9.-]') {
-        $mirror = ''
-        $hostName = ''
-    } else {
-        $mirror = "https://${hostName}${path}"
+    try {
+        $tempDir = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
+        $bundle = Join-Path $tempDir 'edge-relay-ca-bundle.crt'
+        $tmpBundle = "$bundle.tmp.$PID"
+        $utf8 = [Text.UTF8Encoding]::new($false)
+        $existingPem = [IO.File]::ReadAllText($existing, $utf8)
+        $relayPem = [IO.File]::ReadAllText($CaCert, $utf8)
+        [IO.File]::WriteAllText($tmpBundle, "$existingPem`n$relayPem", $utf8)
+        Move-Item -LiteralPath $tmpBundle -Destination $bundle -Force
+        return $bundle
+    } catch {
+        Write-Host "::warning::Could not merge existing NODE_EXTRA_CA_CERTS ($existing); exporting edge-relay CA alone"
+        return $CaCert
     }
 }
 
-$relayHosts = if ($env:RELAY_HOSTS_CSV) { $env:RELAY_HOSTS_CSV.ToLowerInvariant() } else { $hostName }
-$relayServesHost = $false
-$hostMismatch = $false
-
-if ($env:RELAY_OUTCOME -eq 'success') {
+function Export-StartedRelay {
     Append-EnvLine 'EDGE_RELAY_ACTIVE=1'
-    if ($relayHosts) {
-        Append-EnvLine "EDGE_RELAY_HOSTS=$relayHosts"
-    }
     $relayCa = if ($env:RELAY_CA_CERT) { $env:RELAY_CA_CERT } else { '' }
     $nodeCa = Resolve-NodeExtraCaCerts -CaCert $relayCa
     if ($nodeCa) {
         Append-EnvLine "NODE_EXTRA_CA_CERTS=$nodeCa"
     }
-    if ($hostName) {
-        if ((",$relayHosts,").Contains(",$hostName,")) {
-            $relayServesHost = $true
-        } else {
-            $hostMismatch = $true
-        }
-    }
-} elseif ($env:EDGE_RELAY_ACTIVE -eq '1' -and $hostName) {
-    $activeHosts = if ($env:EDGE_RELAY_HOSTS) { $env:EDGE_RELAY_HOSTS.ToLowerInvariant() } else { '' }
-    if ((",$activeHosts,").Contains(",$hostName,")) {
-        $relayServesHost = $true
-    } else {
-        $hostMismatch = $true
-    }
+    return $relayCa
 }
 
-if (-not $mirror) {
+$mirror = Resolve-MirrorUrl -RawUrl $env:MIRROR_ISSUER -RequireHttps
+if ($env:RELAY_MODE -eq 'opt_out' -or $mirror.State -ne 'valid') {
     if (-not $env:MIRROR_URL) {
         Write-Output '::notice::No mirror-url, so mise downloads from GitHub'
     }
-    $line = 'MISE_URL_REPLACEMENTS={"https://github.com/astral-sh/": "https://releases.astral.sh/github/"}'
-} elseif ($relayServesHost) {
-    $target = "$mirror/"
-    Write-Output "Downloads go through $mirror via edge-relay mTLS"
-    $line = 'MISE_URL_REPLACEMENTS={"https://github.com/": "' + $target + '", "regex:^https://ghcr\\.io/(token\\?.*scope=repository%3Avictor-software-house%2F.*|v2/victor-software-house/.*)$": "' + $target + '$1"}'
-} else {
-    if ($hostMismatch) {
-        $shownHosts = if ($env:EDGE_RELAY_HOSTS) { $env:EDGE_RELAY_HOSTS } else { 'unknown hosts' }
-        Write-Output "::warning::edge-relay is active for $shownHosts, not $hostName; mise downloads from GitHub"
-    } elseif (-not $env:ACTIONS_ID_TOKEN_REQUEST_URL) {
-        Write-Output '::notice::This job has no OIDC token, so mise downloads from GitHub; grant id-token: write to download through the release mirror'
-    } else {
-        Write-Output "::warning::Could not start edge-relay for $mirror; mise downloads from GitHub"
-    }
-    $line = 'MISE_URL_REPLACEMENTS={"https://github.com/astral-sh/": "https://releases.astral.sh/github/"}'
+    Append-EnvLine "MISE_URL_REPLACEMENTS=$(Format-MiseUrlReplacements -Mode fallback)"
+    exit 0
 }
 
-Append-EnvLine $line
+$relayHosts = if ($env:RELAY_HOSTS_CSV) { $env:RELAY_HOSTS_CSV.ToLowerInvariant() } else { $mirror.Host }
+$routeMode = 'fallback'
+$fallbackReason = 'relay_failed'
+
+if ($env:RELAY_OUTCOME -eq 'success') {
+    $startedCa = Export-StartedRelay
+    if (-not (Test-RelayHostsServe -HostName $mirror.Host -HostsCsv $relayHosts)) {
+        if ($relayHosts) {
+            Append-EnvLine "EDGE_RELAY_HOSTS=$relayHosts"
+        }
+        $fallbackReason = 'host_mismatch'
+    } else {
+        $healthzUrl = if ($env:MIRROR_HEALTHZ_URL) { $env:MIRROR_HEALTHZ_URL } else { "$($mirror.Issuer)/healthz" }
+        if (Test-HttpHealthz -Method HEAD -Url $healthzUrl -TimeoutSeconds 2 -CaCertPath $startedCa) {
+            if ($relayHosts) {
+                Append-EnvLine "EDGE_RELAY_HOSTS=$relayHosts"
+            }
+            $routeMode = 'edge_relay'
+        } else {
+            # Withhold EDGE_RELAY_HOSTS and flag the unhealthy mirror so later
+            # steps in the same job neither rebind port 443 nor route through it.
+            Append-EnvLine 'EDGE_RELAY_MIRROR_UNHEALTHY=1'
+            $fallbackReason = 'healthz_failed'
+        }
+    }
+} elseif ($env:EDGE_RELAY_ACTIVE -eq '1') {
+    if ($env:EDGE_RELAY_MIRROR_UNHEALTHY -eq '1') {
+        $fallbackReason = 'healthz_failed'
+    } elseif (Test-RelayHostsServe -HostName $mirror.Host -HostsCsv $env:EDGE_RELAY_HOSTS) {
+        $routeMode = 'edge_relay'
+    } else {
+        $fallbackReason = 'host_mismatch'
+    }
+} elseif (-not $env:ACTIONS_ID_TOKEN_REQUEST_URL) {
+    $fallbackReason = 'no_oidc'
+}
+
+switch ($routeMode) {
+    'edge_relay' {
+        Write-Output "Downloads go through $($mirror.Issuer) via edge-relay mTLS"
+        Append-EnvLine "MISE_URL_REPLACEMENTS=$(Format-MiseUrlReplacements -Mode edge_relay -Base $mirror.Issuer)"
+    }
+    default {
+        switch ($fallbackReason) {
+            'host_mismatch' {
+                $shownHosts = if ($env:EDGE_RELAY_HOSTS) { $env:EDGE_RELAY_HOSTS } else { 'unknown hosts' }
+                Write-Output "::warning::edge-relay is active for $shownHosts, not $($mirror.Host); mise downloads from GitHub"
+            }
+            'healthz_failed' {
+                Write-Output "::warning::Release mirror health check at $($mirror.Issuer)/healthz failed; mise downloads from GitHub"
+            }
+            'no_oidc' {
+                Write-Output '::notice::This job has no OIDC token, so mise downloads from GitHub; grant id-token: write to download through the release mirror'
+            }
+            default {
+                Write-Output "::warning::Could not start edge-relay for $($mirror.Issuer); mise downloads from GitHub"
+            }
+        }
+        Append-EnvLine "MISE_URL_REPLACEMENTS=$(Format-MiseUrlReplacements -Mode fallback)"
+    }
+}

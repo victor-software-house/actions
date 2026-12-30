@@ -1,7 +1,13 @@
 #!/bin/sh
-# Checks whether edge-relay should be started for the release mirror.
-# Emits start, issuer, host, hosts, hosts-csv, and host-served outputs to GITHUB_OUTPUT.
+# Resolves the single routing mode for actions/mise (opt_out, local_cache, or
+# edge_relay) once per action invocation so route-mirror.sh performs zero
+# duplicate probes. Emits mode, start, local-cache-base, issuer, host, hosts,
+# hosts-csv, and host-served outputs to GITHUB_OUTPUT.
 set -eu
+
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+# shellcheck source=mise/mirror-lib.sh
+. "$script_dir/mirror-lib.sh"
 
 emit_output() {
   [ -n "${GITHUB_OUTPUT:-}" ] || return 0
@@ -17,84 +23,50 @@ emit_multiline_output() {
   } >>"$GITHUB_OUTPUT"
 }
 
-mirror="${MIRROR_URL:-}"
-mirror="${mirror%/}"
-host=""
-
-case "$mirror" in
-  *[!A-Za-z0-9._~:/-]*)
-    echo "::warning::The mirror-url input holds characters an address cannot carry; mise downloads from GitHub"
-    mirror=""
-    ;;
-esac
-
-if [ -n "$mirror" ]; then
-  case "$mirror" in
-    https://*) ;;
-    *://*)
-      echo "::warning::The mirror-url input must use https; mise downloads from GitHub"
-      mirror=""
-      ;;
-    *) mirror="https://$mirror" ;;
-  esac
+normalize_mirror_url "${MIRROR_URL:-}" allow_bare
+if [ "$MIRROR_STATE" = "invalid" ]; then
+  printf '::warning::%s\n' "$MIRROR_WARNING"
 fi
 
-if [ -n "$mirror" ]; then
-  rest="${mirror#https://}"
-  authority="${rest%%/*}"
-  path=""
-  case "$rest" in
-    */*) path="/${rest#*/}" ;;
-  esac
-  # edge-relay binds only port 443, so accept bare hosts or :443 and reject any
-  # other explicit port instead of routing downloads to an unserved port.
-  case "$authority" in
-    *:443) host="${authority%:443}" ;;
-    *:*) host="" ;;
-    *) host="$authority" ;;
-  esac
-  host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
-  case "$host" in
-    "" | *[!a-z0-9.-]*)
-      echo "::warning::The mirror-url input must use a valid https host on port 443; mise downloads from GitHub"
-      mirror=""
-      host=""
-      ;;
-    *) mirror="https://${host}${path}" ;;
-  esac
+mode="opt_out"
+local_cache_base=""
+if [ "$MIRROR_STATE" = "valid" ]; then
+  evaluate_local_http_cache "${VSH_LOCAL_HTTP_CACHE:-}" "${MISE_URL_REPLACEMENTS:-}"
+  if [ "$LOCAL_CACHE_MODE" = "active" ]; then
+    mode="local_cache"
+    local_cache_base="$LOCAL_CACHE_BASE"
+  else
+    if [ -n "$LOCAL_CACHE_WARNING" ]; then
+      printf '::warning::%s\n' "$LOCAL_CACHE_WARNING"
+    fi
+    mode="edge_relay"
+  fi
 fi
 
-hosts="$host"
-hosts_csv="$host"
-if [ "$host" = "releases.vsh.dev" ] || [ "$host" = "nix-cache.vsh.dev" ]; then
-  hosts="releases.vsh.dev
-nix-cache.vsh.dev"
-  hosts_csv="releases.vsh.dev,nix-cache.vsh.dev"
-fi
+resolve_relay_hosts "$MIRROR_HOST"
 
 # Only one edge-relay daemon can bind port 443 per runner, so never start a
 # second one when EDGE_RELAY_ACTIVE=1. Track whether the active daemon serves
 # the requested host so callers fall back instead of routing to an unserved host.
 host_served="false"
-if [ -n "$host" ] && [ "${EDGE_RELAY_ACTIVE:-}" = "1" ]; then
-  active_hosts=$(printf '%s' "${EDGE_RELAY_HOSTS:-}" | tr '[:upper:]' '[:lower:]')
-  case ",$active_hosts," in
-    *",${host},"*) host_served="true" ;;
-  esac
+if [ "${EDGE_RELAY_ACTIVE:-}" = "1" ] && relay_hosts_serve "$MIRROR_HOST" "${EDGE_RELAY_HOSTS:-}"; then
+  host_served="true"
 fi
 
 start="false"
-if [ -n "$mirror" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ "${EDGE_RELAY_ACTIVE:-}" != "1" ]; then
+if [ "$mode" = "edge_relay" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ "${EDGE_RELAY_ACTIVE:-}" != "1" ]; then
   start="true"
 fi
 
+emit_output "mode" "$mode"
 emit_output "start" "$start"
-emit_output "issuer" "$mirror"
-emit_output "host" "$host"
-emit_output "hosts-csv" "$hosts_csv"
+emit_output "local-cache-base" "$local_cache_base"
+emit_output "issuer" "$MIRROR_ISSUER"
+emit_output "host" "$MIRROR_HOST"
+emit_output "hosts-csv" "$MIRROR_RELAY_HOSTS_CSV"
 emit_output "host-served" "$host_served"
-if [ -n "$hosts" ]; then
-  emit_multiline_output "hosts" "$hosts"
+if [ -n "$MIRROR_RELAY_HOSTS" ]; then
+  emit_multiline_output "hosts" "$MIRROR_RELAY_HOSTS"
 else
   emit_output "hosts" ""
 fi

@@ -2,6 +2,10 @@
 # Provisions modular Swift Linux toolchain components (or reuses runner Swift).
 set -eu
 
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+# shellcheck source=mise/mirror-lib.sh
+. "$script_dir/../mise/mirror-lib.sh"
+
 runner_os="${RUNNER_OS_VAL:-${RUNNER_OS:-}}"
 work_dir="${WORK_DIR:-.}"
 [ -n "$work_dir" ] || work_dir="."
@@ -12,6 +16,7 @@ arch_input="${SWIFT_ARCH:-auto}"
 use_runner_swift="${USE_RUNNER_SWIFT:-true}"
 toolchain_repo="${TOOLCHAIN_REPO:-victor-software-house/swift-linux-toolchain}"
 mirror_url="${MIRROR_URL:-}"
+local_cache_github_base="${LOCAL_CACHE_GITHUB_BASE:-}"
 fallback_upstream="${FALLBACK_UPSTREAM:-true}"
 install_dir="${INSTALL_DIR:-}"
 disable_mise_swift="${DISABLE_MISE_SWIFT:-true}"
@@ -347,74 +352,44 @@ sha256_of_file() {
 }
 
 resolve_mirror_base() {
+  [ -n "$mirror_url" ] || return 1
+  if [ -n "$local_cache_github_base" ]; then
+    normalize_local_http_cache "$local_cache_github_base"
+    if [ "$LOCAL_CACHE_STATE" = "valid" ]; then
+      MIRROR_RESOLVED_BASE="$LOCAL_CACHE_BASE"
+      return 0
+    fi
+    echo "::warning::${LOCAL_CACHE_WARNING}; falling back to release mirror or GitHub" >&2
+  fi
   [ "${EDGE_RELAY_ACTIVE:-}" = "1" ] || return 1
-  mirror="${mirror_url%/}"
-  [ -n "$mirror" ] || return 1
-  case "$mirror" in
-    *[!A-Za-z0-9._~:/-]*)
-      echo "::warning::mirror-url contains invalid characters; falling back to GitHub" >&2
-      return 1
-      ;;
-  esac
-  case "$mirror" in
+  if [ "${EDGE_RELAY_MIRROR_UNHEALTHY:-}" = "1" ]; then
+    echo "::warning::Release mirror health check failed earlier in this job; falling back to GitHub" >&2
+    return 1
+  fi
+  case "$mirror_url" in
     http://127.0.0.1:[0-9]*)
+      normalize_local_http_cache "$mirror_url"
+      if [ "$LOCAL_CACHE_STATE" != "valid" ]; then
+        echo "::warning::${LOCAL_CACHE_WARNING}; falling back to GitHub" >&2
+        return 1
+      fi
       host="127.0.0.1"
-      ;;
-    https://*)
-      rest="${mirror#https://}"
-      authority="${rest%%/*}"
-      path=""
-      case "$rest" in
-        */*) path="/${rest#*/}" ;;
-      esac
-      case "$authority" in
-        *:443) host="${authority%:443}" ;;
-        *:*) host="" ;;
-        *) host="$authority" ;;
-      esac
-      host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
-      case "$host" in
-        "" | *[!a-z0-9.-]*)
-          echo "::warning::mirror-url must use a valid https host on port 443; falling back to GitHub" >&2
-          return 1
-          ;;
-      esac
-      mirror="https://${host}${path}"
-      ;;
-    *://*)
-      echo "::warning::mirror-url must use https on port 443; falling back to GitHub" >&2
-      return 1
+      mirror="$LOCAL_CACHE_BASE"
       ;;
     *)
-      rest="$mirror"
-      authority="${rest%%/*}"
-      path=""
-      case "$rest" in
-        */*) path="/${rest#*/}" ;;
-      esac
-      case "$authority" in
-        *:443) host="${authority%:443}" ;;
-        *:*) host="" ;;
-        *) host="$authority" ;;
-      esac
-      host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
-      case "$host" in
-        "" | *[!a-z0-9.-]*)
-          echo "::warning::mirror-url must use a valid https host on port 443; falling back to GitHub" >&2
-          return 1
-          ;;
-      esac
-      mirror="https://${host}${path}"
+      normalize_mirror_url "$mirror_url" allow_bare
+      if [ "$MIRROR_STATE" != "valid" ]; then
+        echo "::warning::${MIRROR_WARNING:-mirror-url must use a valid https host on port 443}; falling back to GitHub" >&2
+        return 1
+      fi
+      host="$MIRROR_HOST"
+      mirror="$MIRROR_ISSUER"
       ;;
   esac
-  active_hosts=$(printf '%s' "${EDGE_RELAY_HOSTS:-}" | tr '[:upper:]' '[:lower:]')
-  case ",$active_hosts," in
-    *",${host},"*) ;;
-    *)
-      echo "::warning::edge-relay is active for ${EDGE_RELAY_HOSTS:-unknown hosts}, not $host; falling back to GitHub" >&2
-      return 1
-      ;;
-  esac
+  if ! relay_hosts_serve "$host" "${EDGE_RELAY_HOSTS:-}"; then
+    echo "::warning::edge-relay is active for ${EDGE_RELAY_HOSTS:-unknown hosts}, not $host; falling back to GitHub" >&2
+    return 1
+  fi
   MIRROR_RESOLVED_BASE="$mirror"
   return 0
 }
@@ -439,7 +414,7 @@ fetch_file() {
   dest="$2"
   if [ -n "${MIRROR_RESOLVED_BASE:-}" ]; then
     url="${MIRROR_RESOLVED_BASE}/${rel_path}"
-    code=$(curl -sS -L --connect-timeout 10 --max-time 120 --retry 2 --retry-max-time 30 -w '%{http_code}' -o "$dest" "$url" || printf '000')
+    code=$(curl -g -sS -L --connect-timeout 10 --max-time 120 --retry 2 --retry-max-time 30 -w '%{http_code}' -o "$dest" "$url" || printf '000')
     if [ "$code" = "200" ]; then
       return 0
     fi

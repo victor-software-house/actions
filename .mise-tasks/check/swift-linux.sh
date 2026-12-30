@@ -371,9 +371,15 @@ env -i PATH="/usr/bin:/bin" \
   MIRROR_URL="https://Releases.VSH.dev:443/" \
   ACTIONS_ID_TOKEN_REQUEST_URL="https://token.example/oidc" \
   sh "$repo_root/swift-linux/check-relay.sh"
-[ "$(sed -n 's/^start=//p' "$swift_chk_443")" = "true" ] || { echo "FAIL case 11a start" >&2; exit 1; }
-[ "$(sed -n 's/^issuer=//p' "$swift_chk_443")" = "https://releases.vsh.dev" ] || { echo "FAIL case 11b issuer" >&2; exit 1; }
-[ "$(sed -n 's/^host=//p' "$swift_chk_443")" = "releases.vsh.dev" ] || { echo "FAIL case 11c host" >&2; exit 1; }
+[ "$(sed -n 's/^start=//p' "$swift_chk_443")" = "true" ] || {
+  echo "FAIL case 11a start" >&2; exit 1
+}
+[ "$(sed -n 's/^issuer=//p' "$swift_chk_443")" = "https://releases.vsh.dev" ] || {
+  echo "FAIL case 11b issuer" >&2; exit 1
+}
+[ "$(sed -n 's/^host=//p' "$swift_chk_443")" = "releases.vsh.dev" ] || {
+  echo "FAIL case 11c host" >&2; exit 1
+}
 
 swift_chk_8443="$tmp/swift-chk-8443"
 : >"$swift_chk_8443"
@@ -382,15 +388,25 @@ env -i PATH="/usr/bin:/bin" \
   MIRROR_URL="https://mirror.example.com:8443" \
   ACTIONS_ID_TOKEN_REQUEST_URL="https://token.example/oidc" \
   sh "$repo_root/swift-linux/check-relay.sh"
-[ "$(sed -n 's/^start=//p' "$swift_chk_8443")" = "false" ] || { echo "FAIL case 11d start" >&2; exit 1; }
-[ -z "$(sed -n 's/^issuer=//p' "$swift_chk_8443")" ] || { echo "FAIL case 11e issuer" >&2; exit 1; }
-[ -z "$(sed -n 's/^host=//p' "$swift_chk_8443")" ] || { echo "FAIL case 11f host" >&2; exit 1; }
+[ "$(sed -n 's/^start=//p' "$swift_chk_8443")" = "false" ] || {
+  echo "FAIL case 11d start" >&2; exit 1
+}
+[ -z "$(sed -n 's/^issuer=//p' "$swift_chk_8443")" ] || {
+  echo "FAIL case 11e issuer" >&2; exit 1
+}
+[ -z "$(sed -n 's/^host=//p' "$swift_chk_8443")" ] || {
+  echo "FAIL case 11f host" >&2; exit 1
+}
 
 port_install="$tmp/rtemp/mod-port8443"
 port_err=$(run_case modular_port8443 MISE_ENV=ci,swift SWIFT_COMPONENTS=core INSTALL_DIR="$port_install" \
   MIRROR_URL="https://mirror.example.com:8443" EDGE_RELAY_ACTIVE=1 EDGE_RELAY_HOSTS=mirror.example.com 2>&1 >/dev/null)
-[ "$(out_val modular_port8443 source)" = "modular" ] || { echo "FAIL case 11g source" >&2; exit 1; }
-printf '%s' "$port_err" | grep -q 'port 443' || { echo "FAIL case 11h warning" >&2; exit 1; }
+[ "$(out_val modular_port8443 source)" = "modular" ] || {
+  echo "FAIL case 11g source" >&2; exit 1
+}
+printf '%s' "$port_err" | grep -q 'port 443' || {
+  echo "FAIL case 11h warning" >&2; exit 1
+}
 
 # 12. SHA-256 mismatch exits non-zero.
 printf '0000000000000000000000000000000000000000000000000000000000000000  swift-6.4.4-ubuntu26.04-x86_64-docc.tar.zst\n' \
@@ -401,4 +417,125 @@ if run_case bad_sha MISE_ENV=ci,swift SWIFT_COMPONENTS=docc INSTALL_DIR="$tmp/rt
   exit 1
 fi
 
-echo "✔ swift-linux/setup.sh: all 12 cases passed"
+# 13. Local HTTP cache 3-gate check in swift-linux/check-relay.sh and direct mapped-target download in setup.sh.
+# Serve /healthz (200) and /custom-gh/<archive> from a fresh local cache directory (no hardcoded /github/ path).
+local_srv="$tmp/local-cache-srv"
+mkdir -p "$local_srv/custom-gh/victor-software-house/swift-linux-toolchain/releases/download/swift-6.4.4-ubuntu26.04"
+printf 'ok\n' >"$local_srv/healthz"
+cp "$repo_prefix/swift-6.4.4-ubuntu26.04-x86_64-core.tar.zst" \
+  "$local_srv/custom-gh/victor-software-house/swift-linux-toolchain/releases/download/swift-6.4.4-ubuntu26.04/"
+local_port_file="$tmp/local-port"
+local_log="$tmp/local-cache.log"
+: >"$local_log"
+python3 - "$local_srv" "$local_port_file" "$local_log" <<'PY' &
+import http.server
+import sys
+from pathlib import Path
+
+root = sys.argv[1]
+port_file = Path(sys.argv[2])
+log_file = Path(sys.argv[3])
+
+class LoggingHandler(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=root, **kwargs)
+    def log_message(self, fmt, *args):
+        with log_file.open("a", encoding="utf-8") as f:
+            f.write(self.path + "\n")
+
+httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), LoggingHandler)
+port_file.write_text(str(httpd.server_address[1]), encoding="utf-8")
+httpd.serve_forever()
+PY
+local_pid=$!
+local_tries=0
+while [ ! -s "$local_port_file" ]; do
+  local_tries=$((local_tries + 1))
+  [ "$local_tries" -lt 50 ] || {
+    kill "$local_pid" 2>/dev/null || true
+    echo "FAIL case 13 server bind" >&2; exit 1
+  }
+  sleep 0.1
+done
+local_port=$(cat "$local_port_file")
+local_base="http://127.0.0.1:${local_port}"
+local_repl=$(printf '{"https://github.com/": "%s/custom-gh/"}' "$local_base")
+
+swift_local_out="$tmp/swift-local-out"
+: >"$swift_local_out"
+env -i PATH="/usr/bin:/bin" \
+  GITHUB_OUTPUT="$swift_local_out" \
+  MIRROR_URL="https://releases.vsh.dev" \
+  VSH_LOCAL_HTTP_CACHE="$local_base" \
+  MISE_URL_REPLACEMENTS="$local_repl" \
+  ACTIONS_ID_TOKEN_REQUEST_URL="https://token.example/oidc" \
+  sh "$repo_root/swift-linux/check-relay.sh"
+[ "$(sed -n 's/^start=//p' "$swift_local_out")" = "false" ] || {
+  kill "$local_pid" 2>/dev/null || true
+  echo "FAIL case 13a start" >&2; exit 1
+}
+mapped_gh=$(sed -n 's/^local-cache-github-base=//p' "$swift_local_out")
+[ "$mapped_gh" = "${local_base}/custom-gh" ] || {
+  kill "$local_pid" 2>/dev/null || true
+  echo "FAIL case 13b mapped target: $mapped_gh" >&2; exit 1
+}
+
+# Restore clean sha256sums for core install test through the mapped local-cache target (without EDGE_RELAY_ACTIVE).
+: >"$repo_prefix/swift-6.4.4-ubuntu26.04-x86_64.sha256sums"
+printf '%s  %s\n' "$(sha256_of "$repo_prefix/swift-6.4.4-ubuntu26.04-x86_64-core.tar.zst")" "swift-6.4.4-ubuntu26.04-x86_64-core.tar.zst" \
+  >>"$repo_prefix/swift-6.4.4-ubuntu26.04-x86_64.sha256sums"
+local_install="$tmp/rtemp/mod-local"
+run_case modular_local MISE_ENV=ci,swift SWIFT_COMPONENTS=core INSTALL_DIR="$local_install" \
+  MIRROR_URL="https://releases.vsh.dev" LOCAL_CACHE_GITHUB_BASE="$mapped_gh" >/dev/null
+[ "$(out_val modular_local source)" = "modular" ] || {
+  kill "$local_pid" 2>/dev/null || true
+  echo "FAIL case 13c source" >&2; exit 1
+}
+grep -q '/custom-gh/victor-software-house/swift-linux-toolchain/releases/download/swift-6.4.4-ubuntu26.04/swift-6.4.4-ubuntu26.04-x86_64-core.tar.zst' "$local_log" || {
+  kill "$local_pid" 2>/dev/null || true
+  echo "FAIL case 13d expected archive fetch via mapped custom-gh local cache" >&2
+  exit 1
+}
+
+# 14. When `MISE_URL_REPLACEMENTS` omits `"https://github.com/"`, `swift-linux/check-relay.sh` falls through to `edge-relay`.
+swift_nogh_out="$tmp/swift-nogh-out"
+: >"$swift_nogh_out"
+env -i PATH="/usr/bin:/bin" \
+  GITHUB_OUTPUT="$swift_nogh_out" \
+  MIRROR_URL="https://releases.vsh.dev" \
+  VSH_LOCAL_HTTP_CACHE="$local_base" \
+  MISE_URL_REPLACEMENTS="$(printf '{"https://api.github.com/": "%s/github-api/"}' "$local_base")" \
+  ACTIONS_ID_TOKEN_REQUEST_URL="https://token.example/oidc" \
+  sh "$repo_root/swift-linux/check-relay.sh"
+[ "$(sed -n 's/^start=//p' "$swift_nogh_out")" = "true" ] || {
+  kill "$local_pid" 2>/dev/null || true
+  echo "FAIL case 14a start" >&2; exit 1
+}
+[ -z "$(sed -n 's/^local-cache-github-base=//p' "$swift_nogh_out")" ] || {
+  kill "$local_pid" 2>/dev/null || true
+  echo "FAIL case 14b empty target" >&2; exit 1
+}
+
+# 15. When EDGE_RELAY_MIRROR_UNHEALTHY=1 from an earlier step, swift-linux/setup.sh skips the mirror and downloads from upstream.
+before_unhealthy_reqs=$(wc -l <"$mirror_log" | tr -d ' ')
+unhealthy_install="$tmp/rtemp/mod-unhealthy"
+unhealthy_err=$(run_case modular_unhealthy MISE_ENV=ci,swift SWIFT_COMPONENTS=core INSTALL_DIR="$unhealthy_install" \
+  MIRROR_URL="$mirror_url" EDGE_RELAY_ACTIVE=1 EDGE_RELAY_MIRROR_UNHEALTHY=1 2>&1 >/dev/null)
+after_unhealthy_reqs=$(wc -l <"$mirror_log" | tr -d ' ')
+[ "$before_unhealthy_reqs" = "$after_unhealthy_reqs" ] || {
+  kill "$local_pid" 2>/dev/null || true
+  echo "FAIL case 15 must not hit unhealthy mirror" >&2; exit 1
+}
+[ "$(out_val modular_unhealthy source)" = "modular" ] || {
+  kill "$local_pid" 2>/dev/null || true
+  echo "FAIL case 15 source" >&2; exit 1
+}
+printf '%s' "$unhealthy_err" | grep -q '::warning::Release mirror health check failed earlier' || {
+  kill "$local_pid" 2>/dev/null || true
+  echo "FAIL case 15 warning" >&2; exit 1
+}
+
+kill "$local_pid" 2>/dev/null || true
+wait "$local_pid" 2>/dev/null || true
+
+echo "✔ swift-linux/setup.sh: all 15 cases passed"

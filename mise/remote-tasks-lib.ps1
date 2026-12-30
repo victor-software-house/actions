@@ -370,7 +370,7 @@ function Get-GitHubMirrorFromReplacements {
     }
     $target = $obj['https://github.com/']
     if (-not ($target -is [string]) -or -not $target) { return $null }
-    if ($target -match '[^A-Za-z0-9._~:/@-]') { return $null }
+    if ($target -match '[^A-Za-z0-9._~:/@\[\]-]') { return $null }
     if ($target -notmatch '^(https?)://(?:([^@]+)@)?(.+?)/?$') { return $null }
     return [pscustomobject]@{
         Base = "$($Matches[1])://$($Matches[3])"
